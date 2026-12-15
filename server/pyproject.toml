@@ -1,0 +1,13 @@
+[project]
+name = "afterimage-service"
+version = "1.0.0"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115", "uvicorn>=0.34", "httpx>=0.28"
+]
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff>=0.11"]
+
+[tool.pytest.ini_options]
+pythonpath = [".."]

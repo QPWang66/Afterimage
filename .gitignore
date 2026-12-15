@@ -1,0 +1,47 @@
+# Development and build output
+/out/
+/.venv/
+.ruff_cache/
+__pycache__/
+*.py[cod]
+node_modules/
+.DS_Store
+local.properties
+
+# Local signing and credentials
+*.jks
+*.keystore
+*.apk
+*.idsig
+*.pem
+*.p12
+*.key
+.env
+.env.*
+
+# Local collections and exports
+/.art/
+*.jsonl
+*.db
+*.db-*
+*.sqlite*
+*.jpg
+*.jpeg
+!/docs/previews/home.jpg
+!/docs/previews/apps.jpg
+!/docs/previews/today.jpg
+!/docs/previews/film.jpg
+!/docs/previews/schedule.jpg
+!/docs/previews/sidebar.jpg
+!/docs/previews/collections.jpg
+!/docs/previews/viewer.jpg
+!/docs/previews/artist.jpg
+
+# Personal handoffs and design studies
+/HANDOFF.md
+/QP-OS-v2.md
+/v3/
+!/assets/nasa/iss*.jpg
+
+# Local session notes
+/STATUS.md

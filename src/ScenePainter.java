@@ -1,0 +1,622 @@
+package ca.qp.afterimage;
+
+import android.graphics.*;
+import android.text.*;
+import ca.qp.afterimage.Gallery.Image;
+import ca.qp.afterimage.SceneView.Page;
+import ca.qp.afterimage.SceneView.Screen;
+import java.time.*;
+import java.util.*;
+import org.json.*;
+
+/** Layout coordinates use a 100 by 56.25 TV frame. Text is measured at display resolution. */
+final class ScenePainter {
+  static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+  static final int PAPER = 0xfffaf5ee, MUTED = 0xffc5bcb3, FOCUS = 0xffffeacf, WALL = 0xff151416;
+  static final int LINE = 0x38dcd1c1, INSET = 0xff24211f;
+  private final SceneView v;
+  private final TextPaint p = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+  private final RectF r = new RectF();
+  private final Path heart = new Path();
+  private float u;
+  private Canvas c;
+  private Bitmap previous, outgoing;
+  private boolean previousFit, outgoingFit;
+  private long fadeStart;
+  private final FocusMotion outline = new FocusMotion(), highlight = new FocusMotion();
+  private long panelStart;
+  private int rowColumn;
+
+  void changed(boolean openingPanel) {
+    outline.reset();
+    highlight.reset();
+    outgoing = null;
+    panelStart = openingPanel && FocusMotion.enabled(v) ? android.os.SystemClock.uptimeMillis() : 0;
+  }
+
+  private LinearGradient shade;
+  private final Path cover = new Path();
+  private Shader warmth, dusk, grain;
+  private static final int NIGHT = 0xff17171b, SAND = 0xff5a493a, SLATE = 0xff2c3942;
+
+  void todayBackground() {
+    if (warmth == null) {
+      warmth = new RadialGradient(15 * u, 3 * u, 58 * u, SAND, NIGHT, Shader.TileMode.CLAMP);
+      dusk =
+          new RadialGradient(
+              94 * u, 62 * u, 51 * u, SLATE, Color.TRANSPARENT, Shader.TileMode.CLAMP);
+      int[] pixels = new int[128 * 128];
+      Random random = new Random(17);
+      for (int i = 0; i < pixels.length; i++)
+        pixels[i] = Color.argb(random.nextInt(10), 255, 242, 220);
+      grain =
+          new BitmapShader(
+              Bitmap.createBitmap(pixels, 128, 128, Bitmap.Config.ARGB_8888),
+              Shader.TileMode.REPEAT,
+              Shader.TileMode.REPEAT);
+    }
+    p.setAlpha(255);
+    p.setShader(warmth);
+    c.drawPaint(p);
+    p.setShader(dusk);
+    c.drawPaint(p);
+    p.setShader(grain);
+    c.drawPaint(p);
+    p.setShader(null);
+  }
+
+  void daylight(Daylight daylight, float position) {
+    daylight.draw(c, u, v, position);
+  }
+
+  void todayMark() {
+    p.setColor(PAPER);
+    p.setStyle(Paint.Style.STROKE);
+    p.setStrokeWidth(.12f * u);
+    c.drawCircle(6.6f * u, 4.12f * u, .96f * u, p);
+    c.drawCircle(7.38f * u, 4.12f * u, .96f * u, p);
+    p.setStyle(Paint.Style.FILL);
+    caption("Today", 9.55f, 4.72f, 1.62f, PAPER);
+  }
+
+  void caption(String label, float x, float baseline, float size, int color) {
+    font(size, color, false);
+    p.setLetterSpacing(.015f);
+    c.drawText(label, x * u, baseline * u, p);
+    p.setLetterSpacing(0);
+  }
+
+  void cover(Bitmap bitmap, float x, float y, float w, float h, boolean fit) {
+    c.save();
+    cover.reset();
+    cover.addRoundRect(
+        x * u, y * u, (x + w) * u, (y + h) * u, 1.25f * u, 1.25f * u, Path.Direction.CW);
+    c.clipPath(cover);
+    image(bitmap, x, y, w, h, fit);
+    shade(x, y, w, h);
+    c.restore();
+  }
+
+  ScenePainter(SceneView v) {
+    this.v = v;
+    heart.moveTo(16, 27);
+    heart.cubicTo(-10, 10, 9, -1, 16, 10);
+    heart.cubicTo(23, -1, 42, 10, 16, 27);
+    heart.close();
+  }
+
+  void trim() {
+    previous = outgoing = null;
+  }
+
+  void draw(Canvas canvas) {
+    c = canvas;
+    float width = v.getWidth() / 100f;
+    if (width != u) {
+      outline.reset();
+      highlight.reset();
+      u = width;
+      warmth = null;
+      shade =
+          new LinearGradient(
+              0,
+              0,
+              0,
+              56.25f * u,
+              new int[] {0x33000000, 0x00060609, 0xed060609},
+              new float[] {0, .43f, 1},
+              Shader.TileMode.CLAMP);
+    }
+    Page page = v.page;
+    if (v.idle) {
+      background(v.wallpaper());
+      if (v.heart) heart(v.wallpaper());
+    } else
+      switch (page.screen) {
+        case HOME:
+          background(v.wallpaper());
+          home();
+          break;
+        case LIBRARY:
+        case SAVED:
+          library();
+          break;
+        case SETTINGS:
+          settings(page);
+          break;
+        case MENU:
+          Page parent = v.menuParent();
+          if (parent != null && parent.screen == Screen.SETTINGS) {
+            settings(parent);
+            break;
+          }
+          if (parent != null && parent.screen == Screen.HOME && v.home.launcher.focus.grid)
+            v.home.launcher.draw(c);
+          else {
+            if (parent != null && (parent.screen == Screen.PHOTO || parent.screen == Screen.MORE)) {
+              c.drawColor(WALL);
+              image(
+                  v.pictures.get(parent.images.get(parent.index), false), 0, 0, 100, 56.25f, true);
+            } else if (parent != null && parent.screen == Screen.HOME) {
+              background(v.wallpaper());
+              home();
+              v.home.launcher.draw(c);
+            } else if (parent != null && parent.screen == Screen.WALLPAPER)
+              background(v.wallpaper());
+            else todayBackground();
+          }
+          c.drawColor(0x60000000);
+          panel();
+          break;
+        case LIVE:
+        case SPORTS:
+        case CINEMA:
+        case WEATHER:
+        case ASTRONOMY:
+          v.dashboard.draw(this);
+          break;
+        default:
+          viewer(v.current());
+      }
+    c = null;
+  }
+
+  void rect(float x, float y, float w, float h, float radius, int color) {
+    p.setColor(color);
+    c.drawRoundRect(x * u, y * u, (x + w) * u, (y + h) * u, radius * u, radius * u, p);
+  }
+
+  void rule(float x, float y, float width) {
+    rect(x, y, width, .07f, 0, LINE);
+  }
+
+  void row(float x, float y, float w, float h) {
+    if (rowColumn != (int) x) highlight.reset();
+    rowColumn = (int) x;
+    r.set(x * u, y * u, (x + w) * u, (y + h) * u);
+    RectF bounds = highlight.follow(v, r, 95);
+    p.setColor(0xd54a4137);
+    c.drawRoundRect(bounds, .55f * u, .55f * u, p);
+    rect(x, y + .72f, .24f, h - 1.44f, .12f, FOCUS);
+  }
+
+  float tab(String label, float x, float baseline, float size, boolean active, boolean focused) {
+    font(size, PAPER, false);
+    float width = p.measureText(label) / u;
+    if (focused) rect(x - 1.15f, baseline - size * 1.44f, width + 2.3f, size * 2.2f, .55f, FOCUS);
+    else if (active) rect(x, baseline + 1, width, .19f, .09f, FOCUS);
+    text(label, x, baseline, size, focused ? WALL : active ? FOCUS : MUTED, width + .25f, false);
+    return x + width + 4.3f;
+  }
+
+  void centered(
+      String label,
+      float center,
+      float baseline,
+      float size,
+      int color,
+      float width,
+      boolean emphasis) {
+    font(size, color, emphasis);
+    float actual = Math.min(width, p.measureText(label) / u);
+    text(label, center - actual / 2, baseline, size, color, width, emphasis);
+  }
+
+  void right(String text, float end, float y, float size, int color, float width) {
+    font(size, color, false);
+    float actual = Math.min(width, p.measureText(text) / u);
+    text(text, end - actual, y, size, color, width, false);
+  }
+
+  void shade(float x, float y, float w, float h) {
+    c.save();
+    c.translate(x * u, y * u);
+    c.scale(w / 100, h / 56.25f);
+    p.setShader(shade);
+    p.setAlpha(255);
+    c.drawRect(0, 0, 100 * u, 56.25f * u, p);
+    p.setShader(null);
+    c.restore();
+  }
+
+  void focus(float x, float y, float w, float h) {
+    p.setStyle(Paint.Style.STROKE);
+    p.setStrokeWidth(.18f * u);
+    r.set((x - .3f) * u, (y - .3f) * u, (x + w + .3f) * u, (y + h + .3f) * u);
+    p.setColor(FOCUS);
+    c.drawRoundRect(outline.follow(v, r, 110), 1.1f * u, 1.1f * u, p);
+    p.setStyle(Paint.Style.FILL);
+  }
+
+  private void font(float size, int color, boolean emphasis) {
+    p.setColor(color);
+    p.setTypeface(emphasis ? MEDIUM : Typeface.DEFAULT);
+    p.setTextSize(size * u);
+    p.setLetterSpacing(emphasis ? -.018f : 0);
+  }
+
+  void headline(String title, float x, float y, float size, float width) {
+    font(size, PAPER, true);
+    float scale = width * u / Math.max(1, p.measureText(title));
+    if (scale < .8f) {
+      text(title, x, y, size * .8f, PAPER, width, true);
+      return;
+    }
+    c.save();
+    float fit = Math.min(1, scale);
+    c.scale(fit, fit, x * u, y * u);
+    c.drawText(title, x * u, y * u, p);
+    c.restore();
+  }
+
+  void text(String s, float x, float y, float size, int color, float max, boolean emphasis) {
+    font(size, color, emphasis);
+    if (p.measureText(s) <= max * u) {
+      c.drawText(s, x * u, y * u, p);
+      return;
+    }
+    CharSequence line = TextUtils.ellipsize(s, p, max * u, TextUtils.TruncateAt.END);
+    c.drawText(line, 0, line.length(), x * u, y * u, p);
+  }
+
+  float lines(
+      String s, float x, float y, float width, float size, int color, int count, boolean emphasis) {
+    font(size, color, emphasis);
+    StaticLayout layout =
+        StaticLayout.Builder.obtain(s, 0, s.length(), p, (int) (width * u))
+            .setMaxLines(count)
+            .setEllipsize(TextUtils.TruncateAt.END)
+            .setIncludePad(false)
+            .build();
+    c.save();
+    c.translate(x * u, y * u);
+    layout.draw(c);
+    c.restore();
+    return y + layout.getHeight() / u;
+  }
+
+  void image(Bitmap b, float x, float y, float w, float h, boolean fit) {
+    image(b, x, y, w, h, fit, 255);
+  }
+
+  private void image(Bitmap b, float x, float y, float w, float h, boolean fit, int alpha) {
+    if (b == null) return;
+    float sx = w * u / b.getWidth(), sy = h * u / b.getHeight();
+    float scale = fit ? Math.min(sx, sy) : Math.max(sx, sy);
+    float dw = b.getWidth() * scale, dh = b.getHeight() * scale;
+    float left = (x + w / 2) * u - dw / 2, top = (y + h / 2) * u - dh / 2;
+    r.set(left, top, left + dw, top + dh);
+    p.setColor(Color.WHITE);
+    p.setAlpha(alpha);
+    c.save();
+    c.clipRect(x * u, y * u, (x + w) * u, (y + h) * u);
+    c.drawBitmap(b, null, r, p);
+    c.restore();
+  }
+
+  private void background(Image im) {
+    c.drawColor(0xff201e1c);
+    Bitmap b = v.pictures.get(im, false);
+    long now = android.os.SystemClock.uptimeMillis();
+    if (b != null && b != previous) {
+      outgoing = v.idle && FocusMotion.enabled(v) ? previous : null;
+      outgoingFit = previousFit;
+      previous = b;
+      fadeStart = now;
+    }
+    if (b != null) previousFit = im.art || b.getWidth() < b.getHeight();
+    if (!v.idle || now - fadeStart >= 900) outgoing = null;
+    int alpha = 255;
+    if (outgoing != null) {
+      float t = (now - fadeStart) / 900f;
+      alpha = Math.round(255 * t * t * (3 - 2 * t));
+      image(outgoing, 0, 0, 100, 56.25f, outgoingFit);
+      if (previousFit) {
+        float scale = Math.min(100f / previous.getWidth(), 56.25f / previous.getHeight());
+        float dx = (100 - previous.getWidth() * scale) / 2,
+            dy = (56.25f - previous.getHeight() * scale) / 2;
+        int color = Color.argb(alpha, 32, 30, 28);
+        rect(0, 0, dx, 56.25f, 0, color);
+        rect(100 - dx, 0, dx, 56.25f, 0, color);
+        rect(0, 0, 100, dy, 0, color);
+        rect(0, 56.25f - dy, 100, dy, 0, color);
+      }
+      v.postInvalidateOnAnimation();
+    }
+    image(previous, 0, 0, 100, 56.25f, previousFit, alpha);
+    if (v.night()) c.drawColor(0x720d0804);
+  }
+
+  private void home() {
+    p.setShader(shade);
+    p.setAlpha(255);
+    c.drawRect(0, 0, 100 * u, 56.25f * u, p);
+    p.setShader(null);
+    p.setColor(Color.WHITE);
+    p.setStyle(Paint.Style.STROKE);
+    p.setStrokeWidth(.13f * u);
+    c.drawCircle(6.65f * u, 4.93f * u, .95f * u, p);
+    c.drawCircle(7.3f * u, 4.93f * u, .95f * u, p);
+    p.setStyle(Paint.Style.FILL);
+    text("QP-OS", 9.45f, 5.42f, 1.46f, Color.WHITE, 15, true);
+    right(v.time(LocalTime.now()), 94.4f, 5.52f, 1.65f, Color.WHITE, 12);
+    Image im = v.wallpaper();
+    if (im == null) return;
+    String kind = im.nasa ? "Earth from orbit" : im.art ? im.museum : "Cinema";
+    float size = Math.min(6.4f, 112f / Math.max(1, im.title.length()));
+    font(size, PAPER, true);
+    float titleWidth = p.measureText(im.title) / u;
+    if (titleWidth > 76) size *= 76 / titleWidth;
+    size = Math.max(3, size);
+    font(size, PAPER, true);
+    int rows = Math.min(3, (int) Math.ceil(p.measureText(im.title) / (75 * u)));
+    float y = 35 - size * (1 + Math.max(0, rows - 1) * 1.25f);
+    text(kind, 5.7f, y - .65f, 1.4f, PAPER, 72, false);
+    if (rows == 1) text(im.title, 5.6f, 34.8f, size, Color.WHITE, 77, true);
+    else lines(im.title, 5.6f, y, 77, size, Color.WHITE, 3, true);
+    text(im.caption(), 5.6f, 38.25f, 1.45f, PAPER, 80, false);
+  }
+
+  private void heart(Image im) {
+    if (im == null) return;
+    if (!im.nasa && (v.idle || v.page.screen != Screen.MORE)) {
+      boolean selected = !v.idle && v.page.more;
+      float x = 87.35f, y = 51.4f;
+      rect(x - 2.05f, y - 2.05f, 4.1f, 4.1f, 2.05f, selected ? PAPER : 0xaa353432);
+      p.setColor(selected ? WALL : PAPER);
+      p.setStyle(Paint.Style.STROKE);
+      p.setStrokeWidth(.145f * u);
+      p.setStrokeCap(Paint.Cap.ROUND);
+      if (v.loadingSince != 0) {
+        long elapsed = android.os.SystemClock.uptimeMillis() - v.loadingSince;
+        float sweep = (float) (135 - 85 * Math.cos(elapsed * .007));
+        r.set((x - .95f) * u, (y - .95f) * u, (x + .95f) * u, (y + .95f) * u);
+        c.drawArc(r, elapsed * .44f - 90, sweep, false, p);
+        v.postInvalidateDelayed(32);
+      } else {
+        c.drawRoundRect(
+            (x - .98f) * u, (y - .52f) * u, (x + .62f) * u, (y + .85f) * u, .23f * u, .23f * u, p);
+        c.drawLine((x - .54f) * u, (y - .93f) * u, (x + .77f) * u, (y - .93f) * u, p);
+        c.drawLine((x + .99f) * u, (y - .72f) * u, (x + .99f) * u, (y + .4f) * u, p);
+        c.drawArc(
+            (x + .57f) * u, (y - .93f) * u, (x + .99f) * u, (y - .51f) * u, 270, 90, false, p);
+        c.drawLine((x - .86f) * u, (y + .59f) * u, (x - .38f) * u, (y + .12f) * u, p);
+        c.drawLine((x - .38f) * u, (y + .12f) * u, (x + .25f) * u, (y + .77f) * u, p);
+        c.drawPoint((x + .2f) * u, (y - .11f) * u, p);
+      }
+      p.setStrokeCap(Paint.Cap.BUTT);
+      p.setStyle(Paint.Style.FILL);
+    }
+    rect(90.3f, 49.35f, 4.1f, 4.1f, 2.05f, 0xaa353432);
+    c.save();
+    c.translate(91.14f * u, 50.22f * u);
+    c.scale(.076f * u, .076f * u);
+    p.setColor(PAPER);
+    p.setStrokeWidth(2);
+    p.setStyle(im.saved > 0 ? Paint.Style.FILL : Paint.Style.STROKE);
+    c.drawPath(heart, p);
+    p.setStyle(Paint.Style.FILL);
+    c.restore();
+  }
+
+  private void viewer(Image im) {
+    if (im == null) {
+      background(null);
+      return;
+    }
+    if (v.page.quiet && v.page.screen == Screen.WALLPAPER) {
+      background(im);
+      if (v.page.more || v.loadingSince != 0 || v.heart) heart(im);
+      return;
+    }
+    if (im.art) {
+      c.drawColor(0xff201e1c);
+      Bitmap b = v.pictures.get(im, false);
+      if (b != null) previous = b;
+      if (v.page.quiet) {
+        image(previous, 0, 0, 100, 56.25f, true);
+        if (v.page.more || v.loadingSince != 0) heart(im);
+        return;
+      }
+      image(previous, 2, 2.25f, 68, 51.75f, true);
+      float y = lines(im.museum, 72, 15, 23, 1.14f, MUTED, 2, false);
+      y = lines(im.title, 72, y + 1, 23, 2.35f, PAPER, 5, true);
+      y = lines(im.caption(), 72, y + 1.2f, 23, 1.32f, PAPER, 4, false);
+      lines(
+          "Public domain" + (im.credit.isEmpty() ? "" : " · " + im.credit),
+          72,
+          y + 1.5f,
+          23,
+          1.1f,
+          MUTED,
+          4,
+          false);
+    } else if (v.page.screen == Screen.MORE || im.poster) {
+      c.drawColor(0xff201e1c);
+      Bitmap b = v.pictures.get(im, false);
+      if (b != null) previous = b;
+      image(previous, 0, 0, 100, 56.25f, true);
+    } else {
+      background(im);
+      p.setShader(shade);
+      p.setAlpha(190);
+      c.drawRect(0, 0, 100 * u, 56.25f * u, p);
+      p.setShader(null);
+      text(im.title, 6, 46, 4.5f, PAPER, 86, true);
+    }
+    heart(im);
+  }
+
+  private void settings(Page root) {
+    todayBackground();
+    boolean child = root != v.page;
+    Page section = child ? v.page : v.panels.section;
+    boolean inside = child || v.panels.inside;
+    text("Settings", 5.6f, 6.6f, 4.32f, PAPER, 31, true);
+    if (child) {
+      text(section.title, 38.5f, 6.36f, 2.5f, PAPER, 44, true);
+      if (section.labels.size() > 8)
+        right((section.index + 1) + " / " + section.labels.size(), 93, 6.2f, 1.45f, MUTED, 10);
+    }
+    rule(5.6f, 8.65f, 88.8f);
+    for (int i = 0; i < Panels.CATEGORIES.length; i++) {
+      boolean active = root.index == i;
+      float y = 11 + i * 6.6f;
+      if (active && !inside) row(5.6f, y, 27.6f, 5.6f);
+      if (active && inside) rect(5.6f, y + 1, .22f, 3.6f, .1f, FOCUS);
+      text(Panels.CATEGORIES[i], 7.1f, y + 3.52f, 2.08f, active ? FOCUS : MUTED, 25, true);
+    }
+    if (child && section.images != null) {
+      for (int i = 0; i < section.labels.size(); i++) {
+        String label = section.labels.get(i);
+        float top = 11 + i * 13.45f;
+        if (i == section.index) row(37, top, 57.4f, 12.65f);
+        Image sample = section.images.get(i);
+        if (sample != null)
+          image(v.pictures.get(sample, true), 38.5f, top + .94f, 19.15f, 10.77f, sample.art);
+        text(label, 60, top + 5.82f, 2.62f, i == section.index ? FOCUS : PAPER, 19, true);
+        text(
+            i == Gallery.CINEMA
+                ? "Movie stills"
+                : i == Gallery.ART ? "Museum collections" : "Earth from orbit",
+            60,
+            top + 8.45f,
+            1.43f,
+            MUTED,
+            31,
+            false);
+        String state =
+            sample == null
+                ? (i == v.home.prefs.getInt("wallpapers", -1) ? "Pending" : "Get photos")
+                : i == v.source ? "Current" : "";
+        right(state, 93, top + 5.6f, 1.38f, MUTED, 13);
+      }
+      return;
+    }
+    section.first = Math.max(section.index - 7, Math.min(section.first, section.index));
+    for (int i = section.first; i < Math.min(section.first + 8, section.labels.size()); i++) {
+      boolean active = inside && section.index == i;
+      float y = 11 + (i - section.first) * 4.6f;
+      if (active) row(37, y, 57.4f, 4.42f);
+      else if (i > section.first && !(inside && section.index == i - 1)) rule(37, y - .09f, 57.4f);
+      String label = section.labels.get(i);
+      int divider =
+          !child
+                  || section.title.equals("Visible sections")
+                  || section.title.equals("Gallery preferences")
+              ? label.indexOf('·')
+              : -1;
+      text(
+          divider < 0 ? label : label.substring(0, divider).trim(),
+          38.5f,
+          y + 2.87f,
+          1.68f,
+          active ? FOCUS : PAPER,
+          divider < 0 ? 54.5f : 37,
+          false);
+      if (divider >= 0)
+        right(
+            label.substring(divider + 1).trim(), 93, y + 2.87f, 1.55f, active ? FOCUS : MUTED, 16);
+    }
+    if (section.note != null) {
+      float top = child ? 13 + Math.min(8, section.labels.size()) * 4.6f : 49;
+      lines(section.note, 38.5f, top, 54.5f, 1.34f, MUTED, top > 46 ? 3 : 6, false);
+    }
+    if ("About QP-OS".equals(section.title)) image(v.dashboard.logo, 38.5f, 35, 20, 3, true);
+  }
+
+  private void panel() {
+    Page page = v.page;
+    c.save();
+    long elapsed = android.os.SystemClock.uptimeMillis() - panelStart;
+    if (panelStart > 0 && elapsed < 165) {
+      float t = 1 - elapsed / 165f;
+      c.translate(6 * u * t * t * t, 0);
+      v.postInvalidateOnAnimation();
+    }
+    rect(61, 0, 39, 56.25f, 0, 0xfc19191b);
+    text(page.title, 64, 6.8f, 3, PAPER, 33, true);
+    page.first = Math.max(page.index - 7, Math.min(page.first, page.index));
+    float y = 9;
+    for (int i = page.first; i < Math.min(page.first + 8, page.labels.size()); i++, y += 4.25f) {
+      if (i == page.index) row(63.7f, y, 33.3f, 4);
+      String label = page.labels.get(i);
+      int split = page.title.equals("Quick settings") ? label.indexOf('·') : -1;
+      if (split >= 0)
+        right(
+            label.substring(split + 1).trim(),
+            95.7f,
+            y + 2.55f,
+            1.45f,
+            i == page.index ? FOCUS : MUTED,
+            9);
+      text(
+          split < 0 ? label : label.substring(0, split).trim(),
+          65.1f,
+          y + 2.55f,
+          1.45f,
+          i == page.index ? FOCUS : PAPER,
+          split < 0 ? 30.8f : 21,
+          false);
+    }
+    if (page.title.equals("About QP-OS")) image(v.dashboard.logo, 64, 35, 16, 3, true);
+    if (page.note != null) lines(page.note, 64, y + 1.3f, 33, 1.25f, MUTED, 6, false);
+    c.restore();
+  }
+
+  private void library() {
+    todayBackground();
+    boolean saved = v.page.screen == Screen.SAVED;
+    text(
+        saved || v.favoritesOnly() ? "Saved" : Gallery.SOURCES[v.source],
+        6.1f,
+        8.12f,
+        4.5f,
+        PAPER,
+        40,
+        true);
+    if (v.gallery == null) return;
+    List<Image> items = saved ? v.gallery.saved : v.gallery.slides;
+    if (!items.isEmpty())
+      right((v.page.index + 1) + " / " + items.size(), 93, 7.9f, 1.55f, MUTED, 20);
+    if (items.isEmpty())
+      text(
+          saved ? "Save a wallpaper to see it here." : "No images yet.",
+          6.1f,
+          14,
+          1.5f,
+          MUTED,
+          80,
+          false);
+    for (int j = 0; j < 15; j++) {
+      int i = v.page.first * 5 + j;
+      if (i >= items.size()) break;
+      Image im = items.get(i);
+      float x = 6.9f + j % 5 * 17.55f, y = 10.85f + j / 5 * 13.8f;
+      rect(x, y, 16, 9, .85f, 0xff272529);
+      image(v.pictures.get(im, true), x, y, 16, 9, true);
+      if (i == v.page.index) focus(x, y, 16, 9);
+      text(im.title, x, y + 10.8f, 1.27f, PAPER, 16, false);
+    }
+  }
+}

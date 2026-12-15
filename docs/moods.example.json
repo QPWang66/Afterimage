@@ -1,0 +1,216 @@
+{
+  "version": 1,
+  "defaults": {
+    "min_items": 4,
+    "min_works": 3,
+    "max_items_per_work": 2
+  },
+  "moods": [
+    {
+      "id": "solitude",
+      "terms": ["solitary figure", "empty room", "lonely shore"],
+      "zh": "孤独",
+      "en": "Solitude",
+      "description": "人物与环境的距离",
+      "visual_cues": "人物很小或缺席，留白多，有窗、车厢或空街",
+      "avoid": "避开拥挤正面人像",
+      "queries": [
+        "solitary figure",
+        "empty room",
+        "lonely shore"
+      ],
+      "exclude_terms": [
+        "crowd",
+        "procession"
+      ],
+      "review_required": true
+    },
+    {
+      "id": "desire",
+      "terms": ["mirror", "curtain", "screen"],
+      "zh": "暧昧",
+      "en": "Desire",
+      "description": "想靠近又有所遮挡",
+      "visual_cues": "门框、镜面、帘幕分开两个人或两道视线",
+      "avoid": "红色本身不够",
+      "queries": [
+        "mirror",
+        "curtain",
+        "screen"
+      ],
+      "exclude_terms": [],
+      "review_required": true
+    },
+    {
+      "id": "nostalgia",
+      "terms": ["recollection", "garden", "courtyard", "childhood", "bridge"],
+      "zh": "乡愁",
+      "en": "Nostalgia",
+      "description": "像在回忆一个地方",
+      "visual_cues": "家庭、旧物、午后庭院，柔和边缘",
+      "avoid": "避免只靠泛黄滤镜",
+      "queries": [
+        "family garden",
+        "childhood",
+        "courtyard"
+      ],
+      "exclude_terms": [],
+      "review_required": true
+    },
+    {
+      "id": "absurdity",
+      "terms": ["caricature", "masquerade", "satire"],
+      "zh": "荒诞",
+      "en": "Absurdity",
+      "description": "日常秩序里有一点不对劲",
+      "visual_cues": "重复队列、过分对称、人与空间比例反常",
+      "avoid": "和单纯悲伤区分",
+      "queries": [
+        "caricature",
+        "masquerade",
+        "satire"
+      ],
+      "exclude_terms": [],
+      "review_required": true
+    },
+    {
+      "id": "stillness",
+      "terms": ["calm sea", "pond", "still life", "water lilies", "calm water"],
+      "zh": "宁静",
+      "en": "Stillness",
+      "description": "画面可以停留很久",
+      "visual_cues": "静水、漫射光、低运动感、稳定地平线",
+      "avoid": "避免强浪和高冲突",
+      "queries": [
+        "quiet pond",
+        "water lilies",
+        "still life",
+        "calm water"
+      ],
+      "exclude_terms": [
+        "battle",
+        "storm",
+        "shipwreck"
+      ],
+      "review_required": false
+    },
+    {
+      "id": "reverie",
+      "terms": ["mist", "reflection", "dream"],
+      "zh": "梦境",
+      "en": "Reverie",
+      "description": "空间边界不再清楚",
+      "visual_cues": "倒影、雾、叠影和异质光源",
+      "avoid": "避开只有低亮度的夜景",
+      "queries": [
+        "mist",
+        "reflection",
+        "dream"
+      ],
+      "exclude_terms": [],
+      "review_required": true
+    },
+    {
+      "id": "sublime",
+      "terms": ["great wave", "wave off kanagawa", "storm at sea", "waterfall", "mountain peak"],
+      "zh": "宏大",
+      "en": "Sublime",
+      "description": "自然压过人的尺度",
+      "visual_cues": "巨浪、巨构、沙海、云墙，存在尺度参照",
+      "avoid": "避免普通风光明信片",
+      "queries": [
+        "great wave",
+        "storm at sea",
+        "mountain peak",
+        "waterfall"
+      ],
+      "exclude_terms": [
+        "flower arrangement"
+      ],
+      "review_required": false
+    },
+    {
+      "id": "youth",
+      "terms": ["children playing", "bathers", "summer afternoon"],
+      "zh": "青春",
+      "en": "Youth",
+      "description": "运动中的夏日",
+      "visual_cues": "奔跑、骑车、迎风的衣物与明亮户外",
+      "avoid": "年龄不能单独决定主题",
+      "queries": [
+        "children playing",
+        "bathers",
+        "summer afternoon"
+      ],
+      "exclude_terms": [],
+      "review_required": true
+    },
+    {
+      "id": "winter",
+      "terms": ["snow at night", "winter evening", "evening snow"],
+      "zh": "冬夜",
+      "en": "Winter Blues",
+      "description": "室外寒冷，室内有光",
+      "visual_cues": "雪、暮色、冷暖光源隔窗相遇",
+      "avoid": "白天雪景只作过渡",
+      "queries": [
+        "snow at night",
+        "winter evening",
+        "evening snow"
+      ],
+      "exclude_terms": [
+        "summer"
+      ],
+      "review_required": false
+    },
+    {
+      "id": "romance",
+      "terms": ["lovers", "couple dancing", "promenade"],
+      "zh": "浪漫",
+      "en": "Romance",
+      "description": "两个人共享同一段空间",
+      "visual_cues": "同行、并坐、身体朝向一致，暖色可选",
+      "avoid": "与暧昧的遮挡构图区分",
+      "queries": [
+        "lovers",
+        "couple dancing",
+        "promenade"
+      ],
+      "exclude_terms": [],
+      "review_required": true
+    },
+    {
+      "id": "existence",
+      "terms": ["ruins", "old tree", "pilgrim"],
+      "zh": "存在",
+      "en": "Existence",
+      "description": "人与时间的关系",
+      "visual_cues": "废墟、门槛、长路、树影与人物对照",
+      "avoid": "避免仅凭电影剧情打标",
+      "queries": [
+        "ruins",
+        "old tree",
+        "pilgrim"
+      ],
+      "exclude_terms": [],
+      "review_required": true
+    },
+    {
+      "id": "neon",
+      "terms": ["city lights", "night street", "illuminated signs"],
+      "zh": "霓虹",
+      "en": "Neon",
+      "description": "人工光改变城市的颜色",
+      "visual_cues": "彩色招牌、黑色负空间、雨地反光",
+      "avoid": "不强求古典画匹配",
+      "queries": [
+        "city lights",
+        "night street",
+        "illuminated signs"
+      ],
+      "exclude_terms": [],
+      "review_required": true
+    }
+  ],
+  "overrides": {}
+}

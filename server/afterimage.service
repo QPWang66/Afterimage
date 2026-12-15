@@ -1,0 +1,20 @@
+[Unit]
+Description=Afterimage dashboard
+After=network-online.target
+
+[Service]
+User=afterimage
+WorkingDirectory=/opt/afterimage
+EnvironmentFile=/etc/afterimage.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/afterimage/server/.venv/bin/uvicorn server.main:app --host 127.0.0.1 --port 8765 --workers 1 --no-access-log --proxy-headers --forwarded-allow-ips 127.0.0.1
+StateDirectory=afterimage
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
