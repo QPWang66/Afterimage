@@ -41,6 +41,53 @@ final class BallFeed {
       }
   }
 
+  // Check the requested resource before replacing its last usable offline copy.
+  static boolean valid(String path, JSONObject data, long now) {
+    try {
+      if (path.equals("leagues")) {
+        JSONArray leagues = data.getJSONArray("leagues");
+        for (int i = 0; i < leagues.length(); i++) {
+          JSONObject row = leagues.getJSONObject(i);
+          if (row.optString("sport").isEmpty() || row.optString("league").isEmpty()
+              || row.optString("name").isEmpty()) return false;
+        }
+        return true;
+      }
+      if (path.startsWith("game?")) {
+        if (!path.equals("game?league=nba&event=" + data.getString("event"))) return false;
+        JSONArray players = data.getJSONObject("box_score").optJSONArray("players");
+        if (players != null) {
+          for (int i = 0; i < players.length(); i++) {
+            JSONObject team = players.getJSONObject(i);
+            team.getJSONArray("columns");
+            JSONArray athletes = team.getJSONArray("athletes");
+            for (int j = 0; j < athletes.length(); j++) athletes.getJSONObject(j);
+          }
+        }
+        return true;
+      }
+      String date = data.getString("date");
+      if (!path.equals("slate?league=" + data.getString("league") + "&date=" + date)) return false;
+      long stamp = OffsetDateTime.parse(data.getString("generated_at")).toEpochSecond();
+      boolean past = LocalDate.parse(date, DateTimeFormatter.BASIC_ISO_DATE)
+          .isBefore(Instant.ofEpochSecond(now).atZone(EAST).toLocalDate());
+      if (stamp > now + 60 || stamp < now - (past ? 8 * 86400L : 172800L)) return false;
+      JSONArray games = data.getJSONArray("games");
+      for (int i = 0; i < games.length(); i++) {
+        JSONObject game = games.getJSONObject(i);
+        OffsetDateTime.parse(game.getString("start"));
+        if (!game.optString("id").matches("[0-9]+")) return false;
+        for (String side : new String[] {"home", "away"}) {
+          JSONObject team = game.getJSONObject(side);
+          if (team.optString("abbr").isEmpty() || team.optString("name").isEmpty()) return false;
+        }
+      }
+      return true;
+    } catch (JSONException | DateTimeException invalid) {
+      return false;
+    }
+  }
+
   private JSONObject read(String path, long ttl) throws Exception {
     if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
     File file = new File(dir, path);
@@ -51,8 +98,7 @@ final class BallFeed {
         remaining--;
         try {
           JSONObject data = DashboardNet.json(HOST, ROOT + path);
-          if (!data.has("games") && !data.has("leagues") && !data.has("box_score"))
-            throw new IOException();
+          if (!valid(path, data, now)) throw new JSONException("Invalid sports response");
           File tmp = new File(dir, "download.tmp");
           Files.write(tmp.toPath(), data.toString().getBytes("UTF-8"));
           Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
@@ -71,9 +117,16 @@ final class BallFeed {
       }
       partial = true;
     }
-    return !file.isFile() || file.length() == 0 || age < 0 || age > 172800
-        ? null
-        : new JSONObject(new String(Files.readAllBytes(file.toPath()), "UTF-8"));
+    if (!file.isFile() || file.length() == 0 || age < 0 || age > 172800) return null;
+    try {
+      JSONObject data = new JSONObject(new String(Files.readAllBytes(file.toPath()), "UTF-8"));
+      if (valid(path, data, now)) return data;
+    } catch (JSONException corrupt) {
+      // A bad legacy cache must not abort the other leagues.
+    }
+    partial = true;
+    file.delete();
+    return null;
   }
 
   private JSONObject slate(String league, int offset) throws Exception {
@@ -209,19 +262,8 @@ final class BallFeed {
         if (offset > (days == 0 ? 7 : days)) break;
         for (String league : teams.keySet()) {
           JSONObject data = slate(league, offset);
-          if (data == null
-              || !league.equals(data.optString("league"))
-              || !today
-                  .plusDays(offset)
-                  .format(DateTimeFormatter.BASIC_ISO_DATE)
-                  .equals(data.optString("date"))) continue;
-          long stamp;
-          try {
-            stamp = OffsetDateTime.parse(data.getString("generated_at")).toEpochSecond();
-          } catch (java.time.DateTimeException e) {
-            continue;
-          }
-          if (stamp > now + 60 || stamp < now - (offset < 0 ? 8 * 86400L : 172800L)) continue;
+          if (data == null) continue;
+          long stamp = OffsetDateTime.parse(data.getString("generated_at")).toEpochSecond();
           JSONArray list = data.getJSONArray("games");
           for (int i = 0; i < list.length(); i++) {
             JSONObject e =

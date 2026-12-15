@@ -7,11 +7,13 @@ import sqlite3
 import time
 from contextlib import closing
 from email.utils import parsedate_to_datetime
-from threading import RLock
+from threading import Lock, RLock
+from weakref import WeakValueDictionary
 
 import httpx
 
 _LOCK = RLock()
+_KEY_LOCKS = WeakValueDictionary()
 MAX_BYTES = 8_000_000
 
 
@@ -133,9 +135,16 @@ class Cache:
 
     def get(self, path, params=None, ttl=86400, live=False, confirm=False):
         key = self.source + ":" + path + json.dumps(params or {}, sort_keys=True)
-        now = int(time.time())
+        # Only equal requests wait for one another. Recheck the cache after waiting.
+        with _LOCK:
+            gate = _KEY_LOCKS.setdefault(key, Lock())
+        with gate:
+            return self._get(key, path, params, ttl, live, confirm)
+
+    def _get(self, key, path, params, ttl, live, confirm):
         # Reserve the call under the lock, fetch without it, then record the outcome.
         with _LOCK, closing(_connect()) as db, db:
+            now = int(time.time())
             db.executescript("""
             CREATE TABLE IF NOT EXISTS public_cache(key TEXT PRIMARY KEY,stamp INTEGER,data BLOB);
             CREATE TABLE IF NOT EXISTS budget(source TEXT PRIMARY KEY,left_count INTEGER,reset INTEGER,blocked INTEGER,minute INTEGER,used INTEGER);
@@ -144,7 +153,7 @@ class Cache:
                 "SELECT stamp,data FROM public_cache WHERE key=?", (key,)
             ).fetchone()
             budget = self._budget(db, now)
-            left, reset, blocked, minute, used = budget
+            left, reset, blocked, _, used = budget
             self.remaining = left
             if row and now - row[0] < ttl:
                 return json.loads(row[1]), row[0]
@@ -194,19 +203,21 @@ class Cache:
             error = exc
 
         with _LOCK, closing(_connect()) as db, db:
-            budget = self._budget(db, now)
-            if header_left is not None:
+            finished = int(time.time())
+            budget = self._budget(db, finished)
+            if header_left is not None and finished < reset:
                 budget[0] = min(budget[0], header_left)
-            if header_reset is not None:
+            if header_reset is not None and header_reset > finished and finished < reset:
                 budget[1] = header_reset
             if cooldown is not None:
                 budget[2] = max(budget[2], cooldown)
             self._save(db, budget)
             if error:
-                return self._stale(row, error, now)
+                return self._stale(row, error, finished)
             db.execute("DELETE FROM public_cache WHERE stamp<?", (now - 172800,))
             db.execute(
-                "INSERT OR REPLACE INTO public_cache VALUES(?,?,?)",
+                "INSERT INTO public_cache VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET "
+                "stamp=excluded.stamp,data=excluded.data WHERE excluded.stamp>=public_cache.stamp",
                 (key, now, body),
             )
             return data, now

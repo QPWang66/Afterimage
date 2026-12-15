@@ -66,7 +66,8 @@ final class Gallery {
     }
     JSONArray rows = library.images();
     Map<String, Image> files = new LinkedHashMap<>();
-    String today = LocalDate.now().toString();
+    LocalDate date = LocalDate.now(Sky.EAST);
+    String today = date.toString();
     for (int i = 0; i < rows.length(); i++) {
       JSONObject row = rows.optJSONObject(i);
       Image image = new Image(row);
@@ -88,7 +89,7 @@ final class Gallery {
     for (Image im : files.values()) if (im.nasa) catalog.add(im);
     if (!art.isEmpty())
       Collections.rotate(
-          art, daily == null ? -LocalDate.now().getDayOfYear() : -art.indexOf(daily));
+          art, daily == null ? -date.getDayOfYear() : -art.indexOf(daily));
     catalog.sort(Comparator.comparingLong((Image im) -> im.added).reversed());
     if (daily != null && catalog.remove(daily)) catalog.add(0, daily);
     select(CINEMA);

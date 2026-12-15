@@ -256,8 +256,96 @@ public class RenderTest {
         .getJSONObject(0)
         .getString("team")
         .equals(games.getJSONObject(1).getString("team"));
+    File bad = new File(dir, "slate?league=nhl&date=" + date);
+    java.nio.file.Files.write(bad.toPath(), "{bad".getBytes("UTF-8"));
+    JSONArray remaining =
+        new BallFeed(home)
+            .games(
+                java.util.Arrays.asList(Sports.OKC, "be|Hockey|nhl|current|OKC|Home|NHL"),
+                "",
+                false,
+                7)
+            .getJSONArray("events");
+    assert remaining.length() == 1;
+    assert remaining.getJSONObject(0).getString("id").startsWith("be:nba:");
+    assert !bad.exists();
     home.background.shutdown();
     home.lookups.shutdown();
+  }
+
+  @Test
+  public void displayDecodeFitsLandscapeAndPortrait() throws Exception {
+    Home home = Robolectric.buildActivity(Home.class).get();
+    for (int[] size : new int[][] {{2560, 1440, 1280, 720}, {1200, 1800, 480, 720}}) {
+      Bitmap original = Bitmap.createBitmap(size[0], size[1], Bitmap.Config.ARGB_8888);
+      File file = new File(home.getFilesDir(), "wall.jpg");
+      try (FileOutputStream out = new FileOutputStream(file)) {
+        assert original.compress(Bitmap.CompressFormat.JPEG, 95, out);
+      }
+      // Robolectric's native backend can emulate HARDWARE with software pixels.
+      Bitmap probe = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
+      Bitmap copy = probe.copy(Bitmap.Config.HARDWARE, false);
+      boolean supportsHardware = copy != null && copy.getConfig() == Bitmap.Config.HARDWARE;
+      if (copy != null) copy.recycle();
+      probe.recycle();
+      original.recycle();
+      Gallery.Image image = new Gallery.Image(new JSONObject("{filename:'wall.jpg'}")
+          .put("width", size[0]).put("height", size[1]));
+      for (boolean gpu : new boolean[] {false, true}) {
+        Bitmap result = Pictures.display(home, image, 1280, gpu);
+        assert result.getWidth() == size[2] && result.getHeight() == size[3];
+        if (gpu && supportsHardware) assert result.getConfig() == Bitmap.Config.HARDWARE;
+        else assert result.getConfig() == Bitmap.Config.ARGB_8888;
+        result.recycle();
+      }
+    }
+  }
+
+  @Test
+  public void relatedLimitsExcludeImportsAndFavorites() throws Exception {
+    Home home = Robolectric.buildActivity(Home.class).get();
+    Library library = new Library(home);
+    android.database.sqlite.SQLiteDatabase db =
+        (android.database.sqlite.SQLiteDatabase) field(library, "db").get(library);
+    File dir = home.getFilesDir();
+    for (int i = 1; i <= 15; i++) {
+      String name = i + "-abc.jpg";
+      new File(dir, name).createNewFile();
+      db.execSQL("INSERT INTO images(image_id,filename,provider,added_at) VALUES(?,?,?,?)",
+          new Object[] {"p" + i, name, "tmdb", i});
+    }
+    db.execSQL("INSERT INTO favorites VALUES('p14',123)");
+    java.nio.file.Files.write(new File(dir, "movies.json").toPath(),
+        "[['Imported','','','','15-abc.jpg']]".getBytes("UTF-8"));
+    library.trimRelated("15-abc.jpg");
+    assert !new File(dir, "1-abc.jpg").exists();
+    assert new File(dir, "2-abc.jpg").exists();
+    for (int i = 7; i <= 13; i++)
+      try (RandomAccessFile file = new RandomAccessFile(new File(dir, i + "-abc.jpg"), "rw")) {
+        file.setLength(10L << 20);
+      }
+    library.trimRelated("15-abc.jpg");
+    assert !new File(dir, "7-abc.jpg").exists();
+    assert new File(dir, "8-abc.jpg").exists();
+    JSONArray art = new JSONArray();
+    for (int i = 1; i <= 6; i++) {
+      String name = "art-met-" + i + "-" + String.format("%064d", i) + ".jpg";
+      try (RandomAccessFile file = new RandomAccessFile(new File(dir, name), "rw")) {
+        file.setLength(8L << 20);
+      }
+      art.put(new JSONObject().put("filename", name).put("image_id", "a" + i));
+    }
+    db.execSQL("INSERT INTO favorites VALUES('a1',123)");
+    java.nio.file.Files.write(new File(dir, "related.json").toPath(), art.toString().getBytes("UTF-8"));
+    library.trimRelated(art.getJSONObject(1).getString("filename"));
+    for (int i = 0; i < 6; i++)
+      assert new File(dir, art.getJSONObject(i).getString("filename")).exists() == (i != 2);
+    library.clearDownloads();
+    assert new File(dir, art.getJSONObject(0).getString("filename")).exists();
+    assert !new File(dir, art.getJSONObject(5).getString("filename")).exists();
+    assert new File(dir, "14-abc.jpg").exists() && new File(dir, "15-abc.jpg").exists();
+    assert !new File(dir, "13-abc.jpg").exists();
+    library.close();
   }
 
   @Test
@@ -334,7 +422,7 @@ public class RenderTest {
         imports.toPath(), "[[\"Imported\",\"\",\"\",\"\",\"3-abc.jpg\"]]".getBytes("UTF-8"));
     library.clearDownloads();
     for (int i = 1; i <= 28; i++)
-      assert new File(h.getFilesDir(), i + "-abc.jpg").exists() == (i <= 3);
+      assert new File(h.getFilesDir(), i + "-abc.jpg").exists() == (i == 2 || i == 3);
     assert new File(h.getFilesDir(), paintings.getJSONObject(0).getString("filename")).exists();
     library.close();
     h.lookups.shutdown();

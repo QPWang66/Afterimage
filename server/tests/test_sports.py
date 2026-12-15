@@ -1,5 +1,6 @@
 import json
 import time
+from contextlib import closing
 from datetime import UTC, datetime
 
 import httpx
@@ -536,3 +537,36 @@ def test_service_routes():
     assert client.get("/sports/options").status_code == 200
     assert client.get("/v1/agenda").status_code == 404
     assert client.post("/v1/pairings").status_code == 404
+
+
+def test_concurrent_miss_and_minute_rollover(monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    clock = [119]
+    monkeypatch.setattr(sc.time, "time", lambda: clock[0])
+    started, release = threading.Event(), threading.Event()
+    calls = []
+
+    def fetch(url, *args):
+        calls.append(url)
+        if len(calls) == 1:
+            started.set()
+            assert release.wait(3)
+        return 200, {}, b'{"score":2}'
+
+    monkeypatch.setattr(sc, "fetch", fetch)
+    cache = sc.Cache("nba", "test/", {}, 100)
+    with ThreadPoolExecutor(3) as pool:
+        first = pool.submit(cache.get, "games")
+        assert started.wait(2)
+        clock[0] = 120
+        try:
+            second = pool.submit(cache.get, "games")
+            pool.submit(cache.get, "other").result(timeout=2)
+        finally:
+            release.set()
+        assert second.result() == first.result()
+    assert calls.count("test/games") == 1
+    with closing(sc._connect()) as db:
+        assert db.execute("SELECT minute,used FROM budget").fetchone() == (2, 1)

@@ -58,14 +58,18 @@ public final class Library {
         new File(home.getFilesDir(), "movies.json").exists()
             ? protectedManifest("movies.json")
             : films,
-        DAILY_LIMIT);
+        DAILY_LIMIT, null);
   }
 
   synchronized void clearDownloads() throws JSONException {
-    trimBackdrops(protectedManifest("movies.json"), 0);
+    trimBackdrops(protectedManifest("movies.json"), 0, null);
   }
 
-  private void trimBackdrops(JSONArray films, int limit) throws JSONException {
+  synchronized void trimRelated(String origin) throws JSONException {
+    trimBackdrops(protectedManifest("movies.json"), DAILY_LIMIT, origin);
+  }
+
+  private void trimBackdrops(JSONArray films, int limit, String relatedOrigin) throws JSONException {
     Set<String> personal = new HashSet<>();
     for (int i = 0; i < films.length(); i++) personal.add(films.getJSONArray(i).getString(4));
     JSONArray works = protectedManifest("art.json");
@@ -73,34 +77,53 @@ public final class Library {
       personal.add(works.getJSONObject(i).getString("filename"));
     JSONArray daily = protectedManifest("daily.json"), related = protectedManifest("related.json");
     // "tmdb" rows outside movies.json are Related posters: personal films stay protected above.
-    for (String provider : new String[] {"tmdb-live", "nasa", "tmdb"})
+    for (String provider : new String[] {"tmdb-live", "nasa", "tmdb"}) {
+      boolean posters = provider.equals("tmdb");
+      if (relatedOrigin != null && !posters) continue;
+      int remaining = limit > 0 && provider.equals("tmdb-live") ? DailyPhotos.CINEMA_BATCH : limit;
+      long bytes = posters ? 64L << 20 : Long.MAX_VALUE;
       try (Cursor c =
           db.rawQuery(
               "SELECT image_id,filename FROM images WHERE provider=? AND image_id NOT IN"
-                  + " (SELECT image_id FROM favorites) ORDER BY added_at DESC LIMIT -1 OFFSET "
-                  + (limit > 0 && provider.equals("tmdb-live") ? DailyPhotos.CINEMA_BATCH : limit),
+                  + " (SELECT image_id FROM favorites) ORDER BY added_at DESC, rowid DESC",
               new String[] {provider})) {
         while (c.moveToNext()) {
-          if (personal.contains(c.getString(1))
-              || !c.getString(1).matches("([0-9]+-[a-f0-9]+|iss[0-9]{3}e[0-9]{5,9})[.]jpg"))
+          String name = c.getString(1);
+          if (personal.contains(name)
+              || !name.matches("([0-9]+-[a-f0-9]+|iss[0-9]{3}e[0-9]{5,9})[.]jpg")) continue;
+          File file = new File(home.getFilesDir(), name);
+          if (file.isFile() && remaining > 0 && file.length() <= bytes) {
+            remaining--;
+            bytes -= file.length();
             continue;
-          File file = new File(home.getFilesDir(), c.getString(1));
+          }
           if (!file.exists() || file.delete())
             db.delete("images", "image_id=?", new String[] {c.getString(0)});
           else if (limit == 0) throw new IllegalStateException("Could not clear wallpaper");
         }
       }
-    if (daily.length() <= limit && related.length() <= limit) return;
+    }
     Set<String> saved = new HashSet<>();
     try (Cursor c = db.rawQuery("SELECT image_id FROM favorites", null)) {
       while (c.moveToNext()) saved.add(c.getString(0));
     }
-    retire(daily, limit, personal, saved);
-    retire(related, limit, personal, saved);
+    if (relatedOrigin != null) {
+      // Count the open artwork first so a lookup cannot evict its own starting image.
+      for (int i = 0; i < related.length(); i++) {
+        JSONObject row = related.getJSONObject(i);
+        if (relatedOrigin.equals(row.optString("filename"))) {
+          related.put(row);
+          break;
+        }
+      }
+      for (int i = 0; i < daily.length(); i++)
+        personal.add(daily.getJSONObject(i).getString("filename"));
+    } else retire(daily, limit, Long.MAX_VALUE, personal, saved);
+    retire(related, limit, 32L << 20, personal, saved);
   }
 
   // Keep the small metadata history for deduplication, only retire the JPEG.
-  private void retire(JSONArray rows, int limit, Set<String> personal, Set<String> saved)
+  private void retire(JSONArray rows, int limit, long bytes, Set<String> personal, Set<String> saved)
       throws JSONException {
     int kept = 0;
     for (int i = rows.length() - 1; i >= 0; i--) {
@@ -109,8 +132,11 @@ public final class Library {
       if (!name.matches(ART) || !personal.add(name) || saved.contains(row.optString("image_id")))
         continue;
       File file = new File(home.getFilesDir(), name);
-      if (file.isFile() && ++kept > limit && !file.delete() && limit == 0)
-        throw new IllegalStateException("Could not clear art");
+      if (!file.isFile()) continue;
+      if (kept < limit && file.length() <= bytes) {
+        kept++;
+        bytes -= file.length();
+      } else if (!file.delete() && limit == 0) throw new IllegalStateException("Could not clear art");
     }
   }
 

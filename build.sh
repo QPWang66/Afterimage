@@ -47,7 +47,7 @@ mkdir "$tmp/classes"
 javac -encoding UTF-8 --release 8 -classpath "$jar:$svg:$qr" -d "$tmp/classes" src/*.java
 "$bt/d8" "${dex[@]+"${dex[@]}"}" --lib "$jar" --min-api 26 --output "$tmp" "$svg" "$qr" "$tmp"/classes/ca/qp/afterimage/*.class
 # Fixed timestamp and no extra fields keep the APK byte-for-byte reproducible.
-(cd "$tmp" && touch -t 198001010000 classes*.dex && TZ=UTC zip -q -0 -X raw.apk classes*.dex)
+(cd "$tmp" && export TZ=UTC && touch -t 198001010000 classes*.dex && zip -q -0 -X raw.apk classes*.dex)
 "$bt/zipalign" -f 4 "$tmp/raw.apk" "$tmp/aligned.apk"
 key="$HOME/.android/afterimage-debug.jks"
 if [[ ! -f "$key" ]]; then

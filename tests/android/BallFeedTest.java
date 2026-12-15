@@ -8,6 +8,18 @@ public final class BallFeedTest {
     JSONObject game =
         new JSONObject(
             "{id:'42',start:'2026-12-16T23:00Z',state:'pre',detail:'Preview',away:{abbr:'AAA',name:'Guests',score:0},home:{abbr:'OKC',name:'Thunder',score:0,record:'12-11'}}");
+    String path = "slate?league=nba&date=20261216";
+    long now = java.time.Instant.parse("2026-12-16T19:00:00Z").getEpochSecond();
+    JSONObject slate = new JSONObject("{league:'nba',date:'20261216',games:[]}");
+    assert !BallFeed.valid(path, slate, now);
+    slate.put("generated_at", "2026-12-16T19:00Z").getJSONArray("games").put(game);
+    assert BallFeed.valid(path, slate, now);
+    assert !BallFeed.valid(path, slate.put("league", "nhl"), now);
+    assert !BallFeed.valid(path, slate.put("league", "nba").put("date", "20261215"), now);
+    assert !BallFeed.valid(path, slate.put("date", "20261216").put("generated_at", "bad"), now);
+    assert !BallFeed.valid(path, slate.put("generated_at", "2026-12-16T19:05Z"), now);
+    assert !BallFeed.valid(path, slate.put("generated_at", "2026-12-16T19:00Z").put("games", JSONObject.NULL), now);
+    assert !BallFeed.valid(path, slate.put("games", new JSONArray("[{}]")), now);
     Map<String, String> team = Collections.singletonMap("OKC", "db|Basketball|4387|134887");
     JSONObject event = BallFeed.event(game, "nba", "NBA", team, 100, false);
     assert event.getString("state").equals("scheduled") && event.getString("result").isEmpty();

@@ -99,16 +99,7 @@ public final class GalleryDream extends DreamService {
               index = gallery.ids.indexOf(pool.get(ThreadLocalRandom.current().nextInt(pool.size())));
             } else index = rotation.next(gallery.ids, index, false, true);
             Gallery.Image image = gallery.slides.get(index);
-            Bitmap decoded = Pictures.decode(getContext(), image, width, false);
-            // Same as Pictures.get: move pixels to the GPU so hours of slides stay off the heap.
-            if (decoded != null && isHardwareAccelerated()) {
-              Bitmap gpu = decoded.copy(Bitmap.Config.HARDWARE, false);
-              if (gpu != null) {
-                decoded.recycle();
-                decoded = gpu;
-              }
-            }
-            Bitmap bitmap = decoded;
+            Bitmap bitmap = Pictures.display(getContext(), image, width, isHardwareAccelerated());
             if (bitmap != null) {
               boolean dark = night();
               main.post(() -> display(bitmap, image.art, dark));

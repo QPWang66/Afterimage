@@ -2,6 +2,7 @@ package ca.qp.afterimage;
 
 import android.content.Context;
 import android.graphics.*;
+import android.os.Build;
 import android.util.LruCache;
 import java.io.File;
 import java.util.*;
@@ -49,17 +50,20 @@ final class Pictures {
     worker.execute(
         () -> {
           if (generation != token) return;
-          Bitmap raw = decode(view.getContext(), image, width, thumb);
+          Bitmap bmp =
+              thumb
+                  ? decode(view.getContext(), image, width, true)
+                  : display(view.getContext(), image, width, upload);
           Bitmap tiny = null;
-          if (upload && raw != null && generation == token) {
-            tiny = Frost.sample(raw);
-            Bitmap gpu = raw.copy(Bitmap.Config.HARDWARE, false);
-            if (gpu != null) {
-              raw.recycle();
-              raw = gpu;
+          // Hardware pixels cannot be read by a software canvas.
+          if (bmp != null && bmp.getConfig() == Bitmap.Config.HARDWARE && generation == token) {
+            Bitmap small = decode(view.getContext(), image, 480, true);
+            if (small != null) {
+              tiny = Frost.sample(small);
+              small.recycle();
             }
           }
-          Bitmap bmp = raw, preview = tiny;
+          Bitmap preview = tiny;
           view.post(
               () -> {
                 if (token != generation) {
@@ -81,6 +85,43 @@ final class Pictures {
     return null;
   }
 
+  static Bitmap display(Context context, Gallery.Image image, int width, boolean hardware) {
+    Bitmap raw = null;
+    if (hardware && Build.VERSION.SDK_INT >= 28) {
+      try {
+        raw = decodeDisplay(context, image, width);
+      } catch (java.io.IOException | IllegalArgumentException unsupported) {
+        // Retain the sampled BitmapFactory path for unsupported images and older TVs.
+      }
+    }
+    if (raw == null) raw = decode(context, image, width, false);
+    if (!hardware || raw == null || raw.getConfig() == Bitmap.Config.HARDWARE) return raw;
+    Bitmap gpu = raw.copy(Bitmap.Config.HARDWARE, false);
+    if (gpu == null) return raw;
+    raw.recycle();
+    return gpu;
+  }
+
+  @android.annotation.TargetApi(28)
+  private static Bitmap decodeDisplay(Context context, Gallery.Image image, int width)
+      throws java.io.IOException {
+    ImageDecoder.Source source = image.bundled
+        ? ImageDecoder.createSource(context.getAssets(), "nasa/" + image.file)
+        : ImageDecoder.createSource(new File(context.getFilesDir(), image.file));
+    return ImageDecoder.decodeBitmap(source, (decoder, info, src) -> {
+      int w = info.getSize().getWidth(), h = info.getSize().getHeight();
+      float ratio = reduction(w, h, width, image.art || image.poster);
+      decoder.setTargetSize(Math.max(1, Math.round(w / ratio)), Math.max(1, Math.round(h / ratio)));
+      decoder.setAllocator(ImageDecoder.ALLOCATOR_HARDWARE);
+    });
+  }
+
+  private static float reduction(int w, int h, int width, boolean fit) {
+    float x = (float) w / width, y = h / (width * .5625f);
+    return Math.max(1, fit || Math.max(x, y) > 1.65f * Math.min(x, y)
+        ? Math.max(x, y) : Math.min(x, y));
+  }
+
   static Bitmap decode(Context context, Gallery.Image image, int width, boolean thumb) {
     if (!image.bundled)
       return decode(
@@ -89,7 +130,7 @@ final class Pictures {
           thumb || image.art || image.poster);
 
     BitmapFactory.Options opts = new BitmapFactory.Options();
-    opts.inSampleSize = thumb ? 4 : 1;
+    opts.inSampleSize = thumb ? (width <= 480 ? 16 : 4) : 1;
     if (thumb) opts.inPreferredConfig = Bitmap.Config.RGB_565;
     try (java.io.InputStream in = context.getAssets().open("nasa/" + image.file)) {
       Bitmap b = BitmapFactory.decodeStream(in, null, opts);
@@ -113,10 +154,7 @@ final class Pictures {
     opts.inJustDecodeBounds = true;
     BitmapFactory.decodeFile(path, opts);
     if (opts.outWidth <= 0) return null;
-    float x = (float) opts.outWidth / width, y = opts.outHeight / (width * .5625f);
-    float ratio =
-        Math.max(
-            1, fit || Math.max(x, y) > 1.65f * Math.min(x, y) ? Math.max(x, y) : Math.min(x, y));
+    float ratio = reduction(opts.outWidth, opts.outHeight, width, fit);
     int targetWidth = Math.max(1, Math.round(opts.outWidth / ratio));
     int targetHeight = Math.max(1, Math.round(opts.outHeight / ratio));
     opts.inJustDecodeBounds = false;

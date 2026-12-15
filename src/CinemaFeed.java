@@ -210,10 +210,17 @@ final class CinemaFeed {
         }
       }
     }
-    if (previous != null && fresh(previous.updated) || today.equals(missing.get(id))) return false;
+    if ((previous != null && fresh(previous.updated)) || today.equals(missing.get(id))) return false;
     String base = "movie/" + id;
+    JSONObject info;
     try {
-      JSONObject info = json(base + "?append_to_response=release_dates,watch/providers,videos");
+      try {
+        info = json(base + "?append_to_response=release_dates,watch/providers,videos");
+      } catch (FileNotFoundException removed) {
+        missing.values().removeIf(day -> !day.equals(today));
+        missing.put(id, today);
+        return false;
+      }
       for (String part : new String[] {"release_dates", "watch/providers", "videos"}) {
         if (info.optJSONObject(part) == null) info.put(part, json(base + "/" + part));
       }
@@ -224,10 +231,8 @@ final class CinemaFeed {
       movies.put(id, movie);
       return true;
     } catch (JSONException | FileNotFoundException invalid) {
-      // Skip this id for the rest of the day, so one removed film can't keep Cinema reloading.
-      missing.values().removeIf(day -> !day.equals(today));
-      missing.put(id, today);
-      if (invalid instanceof JSONException) failure = "Some movies unavailable";
+      // A temporary bad payload or unavailable subresource does not remove the movie.
+      failure = "Some movies unavailable";
       return false;
     }
   }

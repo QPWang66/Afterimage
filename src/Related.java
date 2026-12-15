@@ -43,6 +43,12 @@ final class Related {
                     ? "Check your TMDB token in Display & Gallery"
                     : "Could not load more images";
           }
+          try {
+            home.library.trimRelated(origin.file);
+            matches.removeIf(image -> !new File(home.getFilesDir(), image.file).isFile());
+          } catch (JSONException unreadable) {
+            android.util.Log.w("Afterimage", "Keeping downloads until the library is readable");
+          }
           String message = error;
           home.runOnUiThread(
               () -> {

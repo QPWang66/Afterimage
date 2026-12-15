@@ -218,8 +218,8 @@ final class SceneView extends View {
     if (gallery.slides.isEmpty()) return;
     Image first = gallery.slides.get(0);
     long midnight =
-        java.time.LocalDate.now()
-            .atStartOfDay(java.time.ZoneId.systemDefault())
+        java.time.LocalDate.now(Sky.EAST)
+            .atStartOfDay(Sky.EAST)
             .toInstant()
             .toEpochMilli();
     if (!rotation.automatic.isEmpty()) {

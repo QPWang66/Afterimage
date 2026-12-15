@@ -14,4 +14,4 @@ fi
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
 javac --release 8 -cp "$sdk/platforms/android-35/android.jar:out/*:$d/deps/*" -d "$d/classes" src/*.java tests/render/*.java
 jar cf "$d/assets.jar" assets
-java -ea -Dmovie="${QP_VIDEO_PIPE:-}" -Drobolectric.offline=true -Drobolectric.dependency.dir="$d" -Drobolectric.usePreinstrumentedJars=false -Dpreview.dir="$d" -cp "$d/classes:$d/$jar:out/*:$d/deps/*" org.junit.runner.JUnitCore ca.qp.afterimage.RenderTest
+java --add-opens=java.base/java.io=ALL-UNNAMED -ea -Dmovie="${QP_VIDEO_PIPE:-}" -Drobolectric.offline=true -Drobolectric.dependency.dir="$d" -Drobolectric.usePreinstrumentedJars=false -Dpreview.dir="$d" -cp "$d/classes:$d/$jar:out/*:$d/deps/*" org.junit.runner.JUnitCore ca.qp.afterimage.RenderTest

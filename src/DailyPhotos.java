@@ -44,7 +44,7 @@ final class DailyPhotos {
   static void refresh(Home home, int source, long now, boolean manual) {
     boolean cinema = source == Gallery.CINEMA;
     String key = cinema ? "cinema" : source == Gallery.ART ? "day" : "nasa";
-    LocalDate date = LocalDate.now();
+    LocalDate date = java.time.Instant.ofEpochMilli(now).atZone(Sky.EAST).toLocalDate();
     String today = date.toString();
     SharedPreferences prefs = home.getSharedPreferences("daily", 0);
     if (cinema && (!MovieToken.configured(home) || now < home.prefs.getLong("cinema.retry", 0))) {

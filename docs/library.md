@@ -4,7 +4,7 @@
 
 Open **Settings → Display & Gallery → Wallpaper source**. Select Cinema, Art or NASA. Home and the automatic slideshow stay on that source until you change it. Use **Browse** for a grid of that source, or **Saved** for favorites from any source. Fast Forward and Rewind change the current image.
 
-**Gallery preferences** controls downloads. Pick daily, weekly or manual checks and up to one, three or five images per update. The default is one per local day. A partial batch resumes from the count already received that day. **Check for images now** starts a manual request. Selecting a source without any local images requests a first batch.
+**Gallery preferences** controls downloads. Pick daily, weekly or manual checks. Batches default to 24 images for Cinema and 12 for Art or NASA. You can also choose one, three or five images. Daily updates and Art of the Day follow Toronto time. A partial batch resumes from the count already received that day. **Check for images now** starts a manual request. Selecting a source without any local images requests a first batch.
 
 The TV checks only the selected source while QP-OS is active. It catches up when you return. Successful downloads queue for the next change. Failures leave the current image in place and retry at most hourly. Availability depends on the provider.
 
@@ -12,7 +12,7 @@ The TV checks only the selected source while QP-OS is active. It catches up when
 - **Art** selects a public-domain painting from The Met. Today can still feature a local painting while another source is selected.
 - **NASA** includes 12 photographs taken from the International Space Station. The TV searches NASA's Image and Video Library for additional wide Earth photographs and checks the downloaded dimensions. All wallpapers are still images.
 
-At cold start the launcher retains the newest 12 unsaved daily downloads per source, plus favorites and personal imports. No Mac is needed for daily updates.
+The launcher retains up to 24 unsaved Cinema backdrops and 12 each for Art and NASA. Related results have separate limits of 12 posters (64 MiB) and 12 artworks (32 MiB). Favorites and personal imports are exempt. No Mac is needed for daily updates.
 
 Press **Menu** on a full-screen wallpaper to hide it from rotation or switch to saved images only. Restore hidden images under **Gallery preferences**. Saved-only mode pauses automatic wallpaper downloads. **System & privacy → Storage & backup** can clear managed downloads and create a settings backup in app-private storage. Uninstalling the app also removes this backup.
 
@@ -72,4 +72,4 @@ python3 research.py collection.jsonl summary
 bash build.sh && bash install.sh   # back to the release build
 ```
 
-Export produces a transaction-consistent JSONL snapshot with schema and field records. The optional `compare` command requires NumPy and macOS Swift/Vision. `restore-saved` can restore missing images when their original TMDB paths are recorded. Older sync catalogs may lack that field.
+Export produces a transaction-consistent JSONL snapshot with schema and field records. The exporter checks debug access before creating the snapshot and verifies the schema and SHA-256 before replacing the local file. The optional `compare` command requires NumPy and macOS Swift/Vision. `restore-saved` can restore missing images when their original TMDB paths are recorded. Older sync catalogs may lack that field.
