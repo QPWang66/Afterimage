@@ -18,12 +18,21 @@ import java.util.*;
 import java.util.concurrent.*;
 
 public class Home extends Activity {
-  final ExecutorService background = Executors.newSingleThreadExecutor();
+  /** Ordered worker pool whose idle threads exit after 30 s instead of staying resident. */
+  static ExecutorService workers(int threads) {
+    ThreadPoolExecutor pool =
+        new ThreadPoolExecutor(
+            threads, threads, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<Runnable>());
+    pool.allowCoreThreadTimeOut(true);
+    return pool;
+  }
+
+  final ExecutorService background = workers(1);
   SharedPreferences prefs;
   SceneView scene;
   final Set<String> fetching = new HashSet<>();
-  final ExecutorService photos = Executors.newSingleThreadExecutor();
-  final ExecutorService lookups = Executors.newSingleThreadExecutor();
+  final ExecutorService photos = workers(1);
+  final ExecutorService lookups = workers(1);
   Catalog catalog;
   Library library;
   LauncherView launcher;

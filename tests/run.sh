@@ -11,6 +11,7 @@ if [[ ! -f "$jar" ]]; then
 fi
 echo "3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed  $jar" | shasum -a 256 -c -
 bash build.sh deps
+rm -rf out/tests/ca
 javac --release 8 -cp "$sdk/platforms/android-35/android.jar:out/*" -d out/tests src/*.java
 javac --release 8 -cp "out/tests:$jar" -d out/tests tests/*.java tests/android/*.java
 for file in tests/*.java tests/android/*.java; do

@@ -13,7 +13,7 @@ import java.util.concurrent.Executors;
 final class LauncherView extends View {
   final LauncherFocus focus = new LauncherFocus();
   private final Home home;
-  private final ExecutorService worker = Executors.newSingleThreadExecutor();
+  private final ExecutorService worker = Home.workers(1);
   private final TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
   private final RectF box = new RectF();
   private final Matrix matrix = new Matrix();

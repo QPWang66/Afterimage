@@ -64,7 +64,7 @@ public final class GalleryDream extends DreamService {
     }
 
     private final class Playback implements Runnable {
-      final ExecutorService worker = Executors.newSingleThreadExecutor();
+      final ExecutorService worker = Home.workers(1);
       final Rotation rotation = new Rotation(Collections.emptySet());
       final Runnable finish;
       Gallery gallery;

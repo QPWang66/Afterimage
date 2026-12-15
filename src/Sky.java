@@ -17,6 +17,7 @@ final class Sky {
   private boolean visible, closed;
   private int generation;
   private long attempt;
+  private volatile boolean loading; // one APOD download at a time, even across reconnects
   private LocalDate date;
   Dashboard.Feature feature;
   private final Map<String, Bitmap> symbols = new HashMap<>();
@@ -97,8 +98,13 @@ final class Sky {
       attempt = 0;
       generation++;
     }
-    if (!on || closed || feature != null || System.currentTimeMillis() - attempt < 3600000) return;
+    if (!on
+        || closed
+        || loading
+        || feature != null
+        || System.currentTimeMillis() - attempt < 3600000) return;
     attempt = System.currentTimeMillis();
+    loading = true;
     int token = generation;
     new Thread(
             () -> {
@@ -118,9 +124,11 @@ final class Sky {
                   URL url = new URL(data.getString("url"));
                   if (!url.toString().startsWith(source + "/apod/image/")) return;
                   byte[] bytes = DashboardNet.request(source, url.getPath(), 5 << 20);
-                  try (FileOutputStream out = new FileOutputStream(image)) {
+                  File tmp = new File(image.getPath() + ".tmp");
+                  try (FileOutputStream out = new FileOutputStream(tmp)) {
                     out.write(bytes);
                   }
+                  if (!tmp.renameTo(image)) return;
                   v.home
                       .prefs
                       .edit()
@@ -158,6 +166,8 @@ final class Sky {
                     });
               } catch (Exception ignored) {
                 /* Local gallery remains available. */
+              } finally {
+                loading = false;
               }
             },
             "apod")
@@ -197,10 +207,14 @@ final class Sky {
       times = values;
     }
     if (times == null || values == null) return Double.NaN;
+    // Called several times per frame: two zone lookups instead of one per forecast day.
     LocalDate today = LocalDate.now(EAST);
-    for (int i = 0; i < times.length(); i++)
-      if (today.equals(Instant.ofEpochSecond(times.optLong(i)).atZone(EAST).toLocalDate()))
-        return values.optDouble(i);
+    long start = today.atStartOfDay(EAST).toEpochSecond();
+    long end = today.plusDays(1).atStartOfDay(EAST).toEpochSecond();
+    for (int i = 0; i < times.length(); i++) {
+      long t = times.optLong(i);
+      if (t >= start && t < end) return values.optDouble(i);
+    }
     return Double.NaN;
   }
 

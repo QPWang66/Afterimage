@@ -10,7 +10,7 @@ import java.util.concurrent.*;
 /** Decode against the destination rectangle, with independent thumbnail and full-size budgets. */
 final class Pictures {
   private final SceneView view;
-  private final ExecutorService worker = Executors.newSingleThreadExecutor();
+  private final ExecutorService worker = Home.workers(1);
   private final Set<String> pending = new HashSet<>();
   // Match each GPU-only image with a tiny CPU-readable sample for the glass and grid.
   private final Map<Bitmap, Bitmap> samples = new WeakHashMap<>();

@@ -21,8 +21,8 @@ final class Cinema {
       DateTimeFormatter.ofPattern("MMM d, HH:mm", Locale.US).withZone(CinemaFeed.ZONE);
   private final SceneView v;
   private final ArtworkCache cache;
-  private final ExecutorService data = Executors.newSingleThreadExecutor();
-  private final ExecutorService images = Executors.newFixedThreadPool(2);
+  private final ExecutorService data = Home.workers(1);
+  private final ExecutorService images = Home.workers(2);
   private final LruCache<String, Bitmap> pictures =
       new LruCache<String, Bitmap>(6 << 20) {
         @Override

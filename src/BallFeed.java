@@ -34,7 +34,11 @@ final class BallFeed {
     dir.mkdirs();
     File[] files = dir.listFiles();
     if (files != null)
-      for (File file : files) if (file.lastModified() / 1000 < now - 172800) file.delete();
+      for (File file : files) {
+        // Daily slates expire after two days; season schedules stay readable offline for a month.
+        boolean daily = file.getName().startsWith("slate?") || file.getName().startsWith("game?");
+        if (file.lastModified() / 1000 < now - (daily ? 172800 : 30 * 86400L)) file.delete();
+      }
   }
 
   private JSONObject read(String path, long ttl) throws Exception {

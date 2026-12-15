@@ -67,7 +67,7 @@ These tools read and write the app's private files through `run-as`, which only 
 ```sh
 bash build.sh debug && bash install.sh debug
 python3 sync.py
-python3 export.py > collection.jsonl
+python3 export.py collection.jsonl
 python3 research.py collection.jsonl summary
 bash build.sh && bash install.sh   # back to the release build
 ```

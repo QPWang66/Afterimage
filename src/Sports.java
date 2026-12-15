@@ -28,7 +28,7 @@ final class Sports {
   private final SceneView v;
   private final SharedPreferences prefs;
   private final BallFeed ball;
-  private final ExecutorService worker = Executors.newSingleThreadExecutor();
+  private final ExecutorService worker = Home.workers(1);
   private final Runnable refresh = this::load;
   private final List<String> teams = new ArrayList<>();
   private List<SportEvent> events = Collections.emptyList();
@@ -38,7 +38,7 @@ final class Sports {
   private Page revealed, settingsPage;
   private Future<?> pending;
   private final LruCache<String, Bitmap> logos = new LruCache<>(16);
-  private final ExecutorService artwork = Executors.newFixedThreadPool(2);
+  private final ExecutorService artwork = Home.workers(2);
   private final ArtworkCache cache;
   private List<SportEvent> logoWindow = Collections.emptyList();
   private int logoFirst = -1;

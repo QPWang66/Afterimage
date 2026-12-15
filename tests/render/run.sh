@@ -2,6 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 d="$PWD/out/render"
+# Start clean: a deleted src class or an old dependency version must not linger.
+rm -rf "$d/classes" "$d/deps"
 mkdir -p "$d/classes"
 mvn -q -f tests/render/pom.xml dependency:copy-dependencies -DoutputDirectory="$d/deps"
 for archive in "$d"/deps/*.aar; do unzip -p "$archive" classes.jar > "$archive.jar"; done

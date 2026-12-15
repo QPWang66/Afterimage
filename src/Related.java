@@ -1,5 +1,6 @@
 package ca.qp.afterimage;
 
+import android.content.SharedPreferences;
 import android.graphics.BitmapFactory;
 import android.util.AtomicFile;
 import ca.qp.afterimage.Gallery.Image;
@@ -136,8 +137,16 @@ final class Related {
             response,
             5 << 20);
         paths = String.join(",", posters(new JSONObject(response.toString("UTF-8"))));
-        home.prefs
-            .edit()
+        SharedPreferences.Editor edit = home.prefs.edit();
+        // Drop rankings unused for 30 days; launcher prefs are rewritten on every apply().
+        long old = System.currentTimeMillis() - 30 * 86400000L;
+        for (Map.Entry<String, ?> e : home.prefs.getAll().entrySet())
+          if (e.getKey().startsWith("posters.v2.")
+              && e.getKey().endsWith(".time")
+              && e.getValue() instanceof Long
+              && (Long) e.getValue() < old)
+            edit.remove(e.getKey()).remove(e.getKey().substring(0, e.getKey().length() - 5));
+        edit
             .putString(key, paths)
             .putLong(key + ".time", System.currentTimeMillis())
             .apply();
