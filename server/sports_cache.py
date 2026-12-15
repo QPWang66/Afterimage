@@ -42,11 +42,16 @@ def fetch(url, params, headers):
         "GET", url, params=params, headers=headers, timeout=5, follow_redirects=False
     ) as r:
         body = bytearray()
+        deadline = time.monotonic() + 20  # timeout=5 is per read, not per download
         for chunk in r.iter_bytes():
             body.extend(chunk)
-            if len(body) > MAX_BYTES:
+            if len(body) > MAX_BYTES or time.monotonic() > deadline:
                 raise ValueError
         return r.status_code, r.headers, bytes(body)
+
+
+def _connect():
+    return sqlite3.connect(os.getenv("SPORTS_CACHE_DB") or "sports.sqlite3")
 
 
 class Cache:
@@ -65,9 +70,7 @@ class Cache:
         prefix = self.source + ":final:"
         with (
             _LOCK,
-            closing(
-                sqlite3.connect(os.getenv("SPORTS_CACHE_DB") or "sports.sqlite3")
-            ) as db,
+            closing(_connect()) as db,
             db,
         ):
             known = {
@@ -95,16 +98,44 @@ class Cache:
                     )
             return known
 
+    def _budget(self, db, now):
+        budget = db.execute(
+            "SELECT left_count,reset,blocked,minute,used FROM budget WHERE source=?",
+            (self.source,),
+        ).fetchone()
+        left, reset, blocked, minute, used = budget or (
+            self.daily,
+            (now // 86400 + 1) * 86400,
+            0,
+            now // 60,
+            0,
+        )
+        if now >= reset:
+            left, reset = self.daily, (now // 86400 + 1) * 86400
+        if minute != now // 60:
+            minute, used = now // 60, 0
+        return [left, reset, blocked, minute, used]
+
+    def _save(self, db, budget):
+        db.execute(
+            "INSERT OR REPLACE INTO budget VALUES(?,?,?,?,?,?)",
+            (self.source, *budget),
+        )
+        db.commit()
+        self.remaining = budget[0]
+
+    def _stale(self, row, exc, now):
+        if not row or now - row[0] > 172800:
+            raise exc
+        self.warning = "Cached · " + str(exc)
+        self.retry = min(self.retry, exc.retry)
+        return json.loads(row[1]), row[0]
+
     def get(self, path, params=None, ttl=86400, live=False, confirm=False):
         key = self.source + ":" + path + json.dumps(params or {}, sort_keys=True)
-        with (
-            _LOCK,
-            closing(
-                sqlite3.connect(os.getenv("SPORTS_CACHE_DB") or "sports.sqlite3")
-            ) as db,
-            db,
-        ):
-            now = int(time.time())
+        now = int(time.time())
+        # Reserve the call under the lock, fetch without it, then record the outcome.
+        with _LOCK, closing(_connect()) as db, db:
             db.executescript("""
             CREATE TABLE IF NOT EXISTS public_cache(key TEXT PRIMARY KEY,stamp INTEGER,data BLOB);
             CREATE TABLE IF NOT EXISTS budget(source TEXT PRIMARY KEY,left_count INTEGER,reset INTEGER,blocked INTEGER,minute INTEGER,used INTEGER);
@@ -112,33 +143,11 @@ class Cache:
             row = db.execute(
                 "SELECT stamp,data FROM public_cache WHERE key=?", (key,)
             ).fetchone()
-            budget = db.execute(
-                "SELECT left_count,reset,blocked,minute,used FROM budget WHERE source=?",
-                (self.source,),
-            ).fetchone()
-            reset = (now // 86400 + 1) * 86400
-            left, reset, blocked, minute, used = budget or (
-                self.daily,
-                reset,
-                0,
-                now // 60,
-                0,
-            )
-            if now >= reset:
-                left, reset = self.daily, (now // 86400 + 1) * 86400
-            if minute != now // 60:
-                minute, used = now // 60, 0
+            budget = self._budget(db, now)
+            left, reset, blocked, minute, used = budget
             self.remaining = left
             if row and now - row[0] < ttl:
                 return json.loads(row[1]), row[0]
-
-            def save():
-                db.execute(
-                    "INSERT OR REPLACE INTO budget VALUES(?,?,?,?,?,?)",
-                    (self.source, left, reset, blocked, minute, used),
-                )
-                db.commit()
-
             try:
                 if now < blocked:
                     raise Unavailable("Provider cooling down", blocked - now)
@@ -149,45 +158,55 @@ class Cache:
                     raise Unavailable("Daily sports quota reached", reset - now)
                 if used >= (8 if self.source == "nba" else 25):
                     raise Unavailable("Request limit reached", 60 - now % 60)
-                left -= 1
-                used += 1
-                save()
-                try:
-                    code, h, body = fetch(self.base + path, params, self.headers)
-                    if h.get("x-ratelimit-requests-remaining", "").isdigit():
-                        left = min(left, int(h["x-ratelimit-requests-remaining"]))
-                    if h.get("x-ratelimit-requests-reset", "").isdigit():
-                        boundary = int(h["x-ratelimit-requests-reset"])
-                        reset = boundary if boundary > now else now + boundary
-                    if code == 429 or (code == 503 and "retry-after" in h):
-                        blocked = retry_at(h.get("retry-after"), now)
-                        raise Unavailable("Request limit reached", blocked - now)
-                    if code in (401, 403):
-                        blocked = now + 3600
-                        raise Unavailable("Check sports subscription", 3600)
-                    if code != 200:
-                        raise ValueError
-                    data = json.loads(body)
-                    if not isinstance(data, dict):
-                        raise TypeError
-                    if data.get("errors") or data.get("error"):
-                        blocked = now + 900
-                        raise Unavailable("Provider access limited")
-                except (TypeError, ValueError, httpx.HTTPError):
-                    blocked = now + 120
-                    raise Unavailable("Sports provider unavailable", 120) from None
-                finally:
-                    self.remaining = left
-                    save()
-                db.execute("DELETE FROM public_cache WHERE stamp<?", (now - 172800,))
-                db.execute(
-                    "INSERT OR REPLACE INTO public_cache VALUES(?,?,?)",
-                    (key, now, body),
-                )
-                return data, now
             except Unavailable as exc:
-                if not row or now - row[0] > 172800:
-                    raise
-                self.warning = "Cached · " + str(exc)
-                self.retry = min(self.retry, exc.retry)
-                return json.loads(row[1]), row[0]
+                return self._stale(row, exc, now)
+            budget[0] -= 1
+            budget[4] += 1
+            self._save(db, budget)
+
+        header_left = header_reset = cooldown = None
+        error = data = None
+        try:
+            code, h, body = fetch(self.base + path, params, self.headers)
+            if h.get("x-ratelimit-requests-remaining", "").isdigit():
+                header_left = int(h["x-ratelimit-requests-remaining"])
+            if h.get("x-ratelimit-requests-reset", "").isdigit():
+                boundary = int(h["x-ratelimit-requests-reset"])
+                header_reset = boundary if boundary > now else now + boundary
+            if code == 429 or (code == 503 and "retry-after" in h):
+                cooldown = retry_at(h.get("retry-after"), now)
+                raise Unavailable("Request limit reached", cooldown - now)
+            if code in (401, 403):
+                cooldown = now + 3600
+                raise Unavailable("Check sports subscription", 3600)
+            if code != 200:
+                raise ValueError
+            data = json.loads(body)
+            if not isinstance(data, dict):
+                raise TypeError
+            if data.get("errors") or data.get("error"):
+                cooldown = now + 900
+                raise Unavailable("Provider access limited")
+        except (TypeError, ValueError, httpx.HTTPError):
+            cooldown = now + 120
+            error = Unavailable("Sports provider unavailable", 120)
+        except Unavailable as exc:
+            error = exc
+
+        with _LOCK, closing(_connect()) as db, db:
+            budget = self._budget(db, now)
+            if header_left is not None:
+                budget[0] = min(budget[0], header_left)
+            if header_reset is not None:
+                budget[1] = header_reset
+            if cooldown is not None:
+                budget[2] = max(budget[2], cooldown)
+            self._save(db, budget)
+            if error:
+                return self._stale(row, error, now)
+            db.execute("DELETE FROM public_cache WHERE stamp<?", (now - 172800,))
+            db.execute(
+                "INSERT OR REPLACE INTO public_cache VALUES(?,?,?)",
+                (key, now, body),
+            )
+            return data, now

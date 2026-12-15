@@ -431,15 +431,24 @@ final class ScenePainter {
     c.drawText(line, 0, line.length(), x * u, y * u, p);
   }
 
+  private final android.util.LruCache<String, StaticLayout> layouts =
+      new android.util.LruCache<>(48);
+
   float lines(
       String s, float x, float y, float width, float size, int color, int count, boolean emphasis) {
     font(size, color, emphasis);
-    StaticLayout layout =
-        StaticLayout.Builder.obtain(s, 0, s.length(), p, (int) (width * u))
-            .setMaxLines(count)
-            .setEllipsize(TextUtils.TruncateAt.END)
-            .setIncludePad(false)
-            .build();
+    // Geometry only depends on these; colour and alpha come from p at draw time.
+    String key = u + "|" + width + "|" + size + "|" + count + "|" + emphasis + "|" + s;
+    StaticLayout layout = layouts.get(key);
+    if (layout == null) {
+      layout =
+          StaticLayout.Builder.obtain(s, 0, s.length(), p, (int) (width * u))
+              .setMaxLines(count)
+              .setEllipsize(TextUtils.TruncateAt.END)
+              .setIncludePad(false)
+              .build();
+      layouts.put(key, layout);
+    }
     c.save();
     c.translate(x * u, y * u);
     layout.draw(c);

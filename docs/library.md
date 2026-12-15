@@ -28,7 +28,7 @@ source .venv/bin/activate
 python -m pip install Pillow
 python art.py --dry-run
 python art.py --offline --films
-python art.py --offline --sync
+python art.py --offline --sync   # needs the debug build, see below
 ```
 
 The first command after installation searches The Met and the Art Institute of Chicago for Sublime, Stillness and Nostalgia. Use `--moods winter solitude` for other searches. The second imports existing local film stills from the selected TV for review. The last publishes from the cache over ADB. Omit `--films` if you only want art. Each online run advances the search by up to five candidates per museum and query. Unavailable or unverified images are skipped.
@@ -62,10 +62,14 @@ For hidden input on the Mac, run `python3 pair.py --serial YOUR_TV_SERIAL` with 
 
 Edit `movies.json` to choose the titles. Run `python3 sync.py` on the Mac and enter a TMDB API Read Access Token at the hidden prompt. The optional `--clipboard` switch reads the macOS clipboard once. The Mac downloads stills and copies them to the app's private files over ADB. The APK contains neither the token nor the movie stills.
 
+These tools read and write the app's private files through `run-as`, which only works with the debug build. Install it first and return to the release build afterwards. Your settings and library carry over both ways.
+
 ```sh
+bash build.sh debug && bash install.sh debug
 python3 sync.py
 python3 export.py > collection.jsonl
 python3 research.py collection.jsonl summary
+bash build.sh && bash install.sh   # back to the release build
 ```
 
 Export produces a transaction-consistent JSONL snapshot with schema and field records. The optional `compare` command requires NumPy and macOS Swift/Vision. `restore-saved` can restore missing images when their original TMDB paths are recorded. Older sync catalogs may lack that field.

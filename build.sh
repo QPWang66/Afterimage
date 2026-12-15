@@ -31,18 +31,28 @@ svg=out/androidsvg-1.4.jar
 fetch https://repo.maven.apache.org/maven2/com/caverock/androidsvg/1.4/androidsvg-1.4.jar 729c67ef475f19f112d01e4fc8e55b1f23841912f8e5090db27992801a04f79d "$svg"
 qr=out/zxing-core-3.5.3.jar
 fetch https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar 8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82 "$qr"
-[[ "${1:-}" == deps ]] && exit 0
+mode="${1:-release}"
+[[ "$mode" == deps ]] && exit 0
+# Release: no debugger, optimised dex. Debug: run-as for sync.py, art.py, export.py, research.py.
+if [[ "$mode" == debug ]]; then
+  apk=out/Afterimage-debug.apk link=(--debug-mode) dex=()
+elif [[ "$mode" == release ]]; then
+  apk=out/Afterimage.apk link=() dex=(--release)
+else
+  echo "usage: bash build.sh [release|debug|deps]" >&2; exit 2
+fi
 mkdir "$tmp/classes"
 "$bt/aapt2" compile --dir res -o "$tmp/res.zip"
-"$bt/aapt2" link -I "$jar" --manifest AndroidManifest.xml -A assets -o "$tmp/raw.apk" "$tmp/res.zip"
+"$bt/aapt2" link -I "$jar" --manifest AndroidManifest.xml "${link[@]+"${link[@]}"}" -A assets -o "$tmp/raw.apk" "$tmp/res.zip"
 javac -encoding UTF-8 --release 8 -classpath "$jar:$svg:$qr" -d "$tmp/classes" src/*.java
-"$bt/d8" --lib "$jar" --min-api 26 --output "$tmp" "$svg" "$qr" "$tmp"/classes/ca/qp/afterimage/*.class
-(cd "$tmp" && zip -q -0 raw.apk classes*.dex)
+"$bt/d8" "${dex[@]+"${dex[@]}"}" --lib "$jar" --min-api 26 --output "$tmp" "$svg" "$qr" "$tmp"/classes/ca/qp/afterimage/*.class
+# Fixed timestamp and no extra fields keep the APK byte-for-byte reproducible.
+(cd "$tmp" && touch -t 198001010000 classes*.dex && TZ=UTC zip -q -0 -X raw.apk classes*.dex)
 "$bt/zipalign" -f 4 "$tmp/raw.apk" "$tmp/aligned.apk"
 key="$HOME/.android/afterimage-debug.jks"
 if [[ ! -f "$key" ]]; then
  mkdir -p "$HOME/.android"
  (umask 077; keytool -genkeypair -keystore "$key" -storepass android -keypass android -alias afterimage -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Afterimage Local")
 fi
-"$bt/apksigner" sign --ks "$key" --ks-pass pass:android --out out/Afterimage.apk "$tmp/aligned.apk"
-"$bt/apksigner" verify --verbose out/Afterimage.apk
+"$bt/apksigner" sign --ks "$key" --ks-pass pass:android --out "$apk" "$tmp/aligned.apk"
+"$bt/apksigner" verify --verbose "$apk"

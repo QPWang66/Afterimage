@@ -1,6 +1,6 @@
 """One-way Mac -> Fire TV photo sync. Never send credentials to adb."""
 
-import argparse, getpass, hashlib, json, re, subprocess
+import argparse, getpass, hashlib, json, re, shlex, subprocess
 from pathlib import Path
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError, URLError
@@ -86,7 +86,7 @@ class TV:
 
     def shell(self, cmd, data=None):
         return self.run(
-            "shell", "-T", "run-as " + PKG + " sh -c '" + cmd + "'", data=data
+            "shell", "-T", "run-as " + PKG + " sh -c " + shlex.quote(cmd), data=data
         )
 
     def write(self, name, data):

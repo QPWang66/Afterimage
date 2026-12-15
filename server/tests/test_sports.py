@@ -61,6 +61,27 @@ def test_offline_and_quota(monkeypatch):
     assert len(calls) == 3
 
 
+def test_fetch_runs_without_the_cache_lock(monkeypatch):
+    import threading
+
+    def fetch(*args):
+        free = []
+
+        def probe():
+            free.append(sc._LOCK.acquire(timeout=1))
+            if free[0]:
+                sc._LOCK.release()
+
+        t = threading.Thread(target=probe)
+        t.start()
+        t.join()
+        assert free == [True]
+        return 200, {}, b'{"games":[]}'
+
+    monkeypatch.setattr(sc, "fetch", fetch)
+    assert sc.Cache("nba", "test/", {}, 100).get("games")[0] == {"games": []}
+
+
 def test_provider_reset(monkeypatch):
     clock = [10000]
     monkeypatch.setattr(sc.time, "time", lambda: clock[0])

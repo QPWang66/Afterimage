@@ -1,4 +1,7 @@
 dashboard.example.org {
+    # Deny by default. Append your home's public IP (or a VPN range) after private_ranges.
+    @outside not remote_ip private_ranges
+    respond @outside 403
     request_body {
         max_size 64KB
     }

@@ -26,6 +26,8 @@ final class CinemaFeed {
   private final int detail;
   private long retry = 300000;
   private String failure = "";
+  private static final Map<Integer, LocalDate> missing =
+      new java.util.concurrent.ConcurrentHashMap<>();
 
   static final class Snapshot {
     final Map<Integer, CinemaMovie> films;
@@ -208,7 +210,7 @@ final class CinemaFeed {
         }
       }
     }
-    if (previous != null && fresh(previous.updated)) return false;
+    if (previous != null && fresh(previous.updated) || today.equals(missing.get(id))) return false;
     String base = "movie/" + id;
     try {
       JSONObject info = json(base + "?append_to_response=release_dates,watch/providers,videos");
@@ -222,7 +224,10 @@ final class CinemaFeed {
       movies.put(id, movie);
       return true;
     } catch (JSONException | FileNotFoundException invalid) {
-      failure = "Some movies unavailable";
+      // Skip this id for the rest of the day, so one removed film can't keep Cinema reloading.
+      missing.values().removeIf(day -> !day.equals(today));
+      missing.put(id, today);
+      if (invalid instanceof JSONException) failure = "Some movies unavailable";
       return false;
     }
   }

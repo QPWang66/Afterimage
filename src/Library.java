@@ -258,7 +258,7 @@ public final class Library {
         if (unique.add(id)) result.put(item.put("saved_at", saved.get(id)));
       }
       return result;
-    } catch (JSONException e) {
+    } catch (JSONException | android.database.sqlite.SQLiteException e) {
       return new JSONArray();
     }
   }

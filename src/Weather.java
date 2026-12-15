@@ -20,7 +20,7 @@ final class Weather {
   void reconnected(String city) {
     for (String key : new String[] {city, city + "Air"})
       if (cache.getBoolean(key + "offline", false))
-        cache.edit().remove(key + "retry").remove(key + "offline").apply();
+        cache.edit().remove(key + "retry").remove(key + "offline").remove(key + "fails").apply();
   }
 
   synchronized void refresh(String city) {
@@ -110,12 +110,17 @@ final class Weather {
             .putString(key, data.toString())
             .remove(key + "offline")
             .remove(key + "retry")
+            .remove(key + "fails")
             .apply();
         return data;
       } catch (Exception failure) {
+        // Back off 1, 2, 4 … 60 minutes on repeated failures; honour a longer Retry-After.
+        int fails = cache.getInt(key + "fails", 0);
         long delay =
-            failure instanceof DashboardNet.Failure ? ((DashboardNet.Failure) failure).retry : 120;
-        cache.edit().putLong(key + "retry", now + delay * 1000)
+            Math.max(
+                failure instanceof DashboardNet.Failure ? ((DashboardNet.Failure) failure).retry : 0,
+                Math.min(3600, 60L << Math.min(fails, 6)));
+        cache.edit().putLong(key + "retry", now + delay * 1000).putInt(key + "fails", fails + 1)
             .putBoolean(key + "offline", !(failure instanceof DashboardNet.Failure)).apply();
       }
     }

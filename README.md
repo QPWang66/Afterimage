@@ -57,7 +57,7 @@ bash install.sh
 
 The installer updates `ca.qp.afterimage` and opens **QP-OS**. You should see the wallpaper and app dock. Press Down to see installed apps. Installation alone leaves the physical Home button assigned to Amazon.
 
-The build uses Android SDK Platform 35 and Build Tools 35.0.0. Set `ANDROID_HOME` to your SDK directory. The script can install missing components using `sdkmanager` and, on macOS, obtain the command-line tools through Homebrew. It verifies the AndroidSVG and ZXing downloads. Keep `~/.android/afterimage-debug.jks` private and reuse it for updates. The output is a debug build in `out/Afterimage.apk`. A differently signed APK cannot update it in place.
+The build uses Android SDK Platform 35 and Build Tools 35.0.0. Set `ANDROID_HOME` to your SDK directory. The script can install missing components using `sdkmanager` and, on macOS, obtain the command-line tools through Homebrew. It verifies the AndroidSVG and ZXing downloads. Keep `~/.android/afterimage-debug.jks` private and reuse it for updates. The output is a release build in `out/Afterimage.apk`, signed with that local key. `bash build.sh debug` writes `out/Afterimage-debug.apk`, which `bash install.sh debug` installs. Only the debug build lets `sync.py`, `art.py --sync`, `export.py` and `research.py` reach the app's files. Both builds share the key, so either one updates the other in place and keeps your settings. Rebuilding the same commit produces the same APK bytes. A differently signed APK cannot update it in place.
 
 ## Use the Home button
 
