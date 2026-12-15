@@ -4,7 +4,7 @@ A native Fire TV launcher that keeps the same film still in view while you check
 
 [![QP-OS on Fire TV with Blade Runner and the six-app dock](docs/previews/home.jpg)](docs/previews/afterimage.mp4)
 
-**[Watch the 29-second Fire TV walkthrough](docs/previews/afterimage.mp4)**  /  [Install](#install)  /  [Home button](#use-the-home-button)  /  [TMDB](#connect-cinema)  /  [My Teams](#follow-your-teams)  /  [Remote guide](#using-the-remote)  /  [Device measurements](docs/validation.md)
+**[Watch the 24.5-second Fire TV walkthrough](docs/previews/afterimage.mp4)**  /  [Install](#install)  /  [Home button](#use-the-home-button)  /  [TMDB](#connect-cinema)  /  [My Teams](#follow-your-teams)  /  [Remote guide](#using-the-remote)  /  [Device measurements](docs/validation.md)
 
 ## From the first app, press Left
 
@@ -24,7 +24,7 @@ A native Fire TV launcher that keeps the same film still in view while you check
 | ![Installed Fire TV apps over the defocused Home image](docs/previews/apps.jpg) | ![Quick settings floating above Home](docs/previews/sidebar.jpg) |
 | Down lands on the same app or its folder. Hold Select to move, pin, rename or hide it. | Move right past All apps. Adjust Gallery timing, night mode or score visibility, or return to Fire TV Home. |
 
-The screenshots and silent video come from a physical Fire TV running QP-OS at 1920 × 1080. The TV supplies the app list and cached artwork. Listings, scores and forecasts reflect the connected services at capture time. One continuous take follows scripted remote inputs through Apps, Quick settings, Today, Cinema, Sports and Gallery. It keeps the TV’s original frame timing, including pauses.
+The screenshots and silent video come from a physical Fire TV running QP-OS at 1920 × 1080. The TV supplies the app list and cached artwork. Listings, scores and forecasts reflect the connected services at capture time. One continuous take follows scripted remote inputs through Apps, Quick settings, Today, Cinema, Sports and Gallery. The 720p video plays at real speed on a 60 fps timeline. Unchanged frames repeat without motion interpolation.
 
 ## Install
 
