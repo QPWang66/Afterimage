@@ -2,7 +2,7 @@
 
 ## Fire TV capture on December 15, 2026
 
-QP-OS ran on an AFTDEC012E with Android 11 and a 1920 × 1080 UI at 60 Hz. The installed APK matched the locally signed debug build. The screenshots came from Android screencap. The silent walkthrough came from screenrecord on the same TV. Playback uses a 30 fps container. Static frames repeat, and the video cannot measure input latency.
+QP-OS ran on an AFTDEC012E with Android 11 and a 1920 × 1080 UI at 60 Hz. The installed APK matched the locally signed debug build. The screenshots came from Android screencap. The silent walkthrough came from screenrecord on the same TV. The 29-second walkthrough preserves the original 358 H.264 frames and presentation timestamps from one uninterrupted sequence, ending before a final extra keypress. No interpolation or speed changes were applied. Of 357 frame intervals, 283 measured 15–18 ms rounded to the nearest millisecond. Static screens can hold one frame for seconds. Capture timing alone cannot establish a sustained rendering rate or measure input latency.
 
 The local checks passed 13 JVM test groups, eight Android rendering tests, ten library tests and fourteen optional service tests. Rendering tests use offline fixtures at 1280 × 720 and 1920 × 1080. They cover all eight combinations of the three configurable Today sections, missing data, separate Radar selections, focus restoration, reduced motion and cache release. Fixture images stay out of the published previews.
 
@@ -42,7 +42,7 @@ The overnight table above covers the earlier build. The updated APK passed 13 JV
 
 The previous full-screen transition used a 12 MiB render target that no longer appeared in the graphics report. A Gallery spot check measured 52.7 MiB graphics and 95.8 MiB total PSS after the update, compared with 65.7 MiB and 103.9 MiB in an earlier check. Artwork and cache state varied. These snapshots cannot establish sustained savings.
 
-A separate 24-hour run started on December 15 at 10:34 EST with the updated APK. Its first two samples measured 94.0 and 93.3 MiB PSS. See the [system screensaver checks](fire-tv.md#system-screensaver) for playback behavior. Live Wi-Fi loss and recovery remain unverified.
+A separate 24-hour run started on December 15 at 10:34 EST with the updated APK. Its first two samples measured 94.0 and 93.3 MiB PSS. The sample at 311 seconds coincided with walkthrough testing. Evaluate this as mixed use, separating recording, standby and background activity from idle Gallery samples. See the [system screensaver checks](fire-tv.md#system-screensaver) for playback behavior. Live Wi-Fi loss and recovery remain unverified.
 
 ## Remote walkthrough
 
