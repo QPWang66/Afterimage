@@ -75,6 +75,10 @@ adb -s "$ANDROID_SERIAL" shell am start -n io.github.toolicious.homeonfire/.Main
 2. Open another app and press Home once to verify. Support and delay vary by Fire OS version.
 3. To visit Amazon Home, move right past All apps and select **Fire TV Home**. To undo the shortcut, disable the helper’s Home replacement, launch on boot and accessibility service. See [setup and recovery](docs/fire-tv.md).
 
+## Use Gallery over other apps
+
+The optional [system screensaver](docs/fire-tv.md#system-screensaver) uses the same Gallery artwork and transitions when Fire OS starts a dream. Press a direction key to dismiss it and return to the previous app. On the QP-OS desktop, Gallery keeps its interactive controls. Installing the APK alone leaves the existing screensaver selected.
+
 ## Connect Cinema
 
 1. Sign in to [TMDB API settings](https://www.themoviedb.org/settings/api) and request API access if needed. Copy the long **[API Read Access Token](https://developer.themoviedb.org/docs/authentication-application)**. The short API key and account password will not work.

@@ -15,6 +15,82 @@ import org.robolectric.annotation.*;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class RenderTest {
   @Test
+  public void systemGallery() throws Exception {
+    android.content.Context context = RuntimeEnvironment.getApplication();
+    context.getAssets().getClass().getMethod("addAssetPath", String.class)
+        .invoke(context.getAssets(),
+            new File(System.getProperty("preview.dir"), "assets.jar").getCanonicalPath());
+    android.content.SharedPreferences prefs = context.getSharedPreferences("launcher", 0);
+    prefs.edit().putInt("wallpapers", Gallery.CINEMA).putInt("interval", 30)
+        .putBoolean("reduceMotion", true).commit();
+    GalleryDream.Slides slides = new GalleryDream.Slides(context);
+    boolean[] finished = {false};
+    try {
+      slides.start(() -> finished[0] = true);
+      awaitDream(() -> slides.frame.current != null || finished[0]);
+      assert !finished[0] : "Empty film library should fall back to offline NASA";
+      Bitmap first = slides.frame.current;
+      for (int height : new int[] {720, 1080}) {
+        int width = height * 16 / 9;
+        slides.layout(0, 0, width, height);
+        Bitmap screen = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        slides.draw(new Canvas(screen));
+        assert screen.getPixel(width / 2, height / 2) != 0xff201e1c;
+      }
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(30));
+      awaitDream(() -> slides.frame.current != first);
+      assert slides.frame.outgoing == null;
+      slides.stop();
+      assert slides.frame.current == null;
+      prefs.edit().putBoolean("savedOnly", true).commit();
+      slides.start(() -> finished[0] = true);
+      awaitDream(() -> finished[0]);
+      assert slides.frame.current == null : "Do not expose unsaved images";
+      slides.start(() -> {throw new AssertionError("Stale session finished");});
+      slides.stop();
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+      assert slides.frame.current == null;
+    } finally {
+      slides.stop();
+    }
+  }
+
+  private static void awaitDream(java.util.function.BooleanSupplier ready) throws Exception {
+    for (int i = 0; i < 500 && !ready.getAsBoolean(); i++) {
+      Thread.sleep(10);
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+    }
+    assert ready.getAsBoolean() : "Timed out waiting for system gallery";
+  }
+
+  @Test
+  public void galleryDissolve() {
+    View view = new View(RuntimeEnvironment.getApplication());
+    view.layout(0, 0, 320, 180);
+    GalleryFrame frame = new GalleryFrame();
+    Bitmap wide = Bitmap.createBitmap(160, 90, Bitmap.Config.ARGB_8888);
+    Bitmap portrait = Bitmap.createBitmap(60, 120, Bitmap.Config.ARGB_8888);
+    wide.eraseColor(Color.BLUE);
+    portrait.eraseColor(Color.WHITE);
+    Bitmap screen = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888);
+    Canvas canvas = new Canvas(screen);
+    frame.show(wide, false, false);
+    frame.show(portrait, true, true);
+    frame.draw(canvas, view, false);
+    assert screen.getPixel(0, 0) == Color.BLUE;
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(450));
+    frame.draw(canvas, view, false);
+    int mid = screen.getPixel(160, 90);
+    assert Color.red(mid) > 110 && Color.red(mid) < 145 && Color.blue(mid) == 255;
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(450));
+    frame.draw(canvas, view, false);
+    assert frame.outgoing == null && screen.getPixel(0, 0) == 0xff201e1c;
+    assert screen.getPixel(160, 90) == Color.WHITE;
+    frame.draw(canvas, view, true);
+    assert Color.red(screen.getPixel(160, 90)) < 200;
+  }
+
+  @Test
   public void frostTracksWallpaper() {
     Frost frost = new Frost();
     Bitmap b = Bitmap.createBitmap(160, 90, Bitmap.Config.ARGB_8888);
@@ -690,10 +766,8 @@ public class RenderTest {
     v.key("Enter", false);
     assert v.page.screen == SceneView.Screen.HOME && v.gallery.slides.size() == 12;
     assert h.prefs.getInt("wallpapers", -1) == Gallery.NASA;
-    Method full = Pictures.class.getDeclaredMethod("bundled", String.class, boolean.class);
-    full.setAccessible(true);
     ((android.util.LruCache<String, Bitmap>) field(v.pictures, "full").get(v.pictures))
-        .put(v.wallpaper().file, (Bitmap) full.invoke(v.pictures, v.wallpaper().file, false));
+        .put(v.wallpaper().file, Pictures.decode(h, v.wallpaper(), v.getWidth(), false));
     capture(v, "homeType");
     Gallery.Image hiddenWallpaper = v.wallpaper();
     for (int i = 0; i < 30; i++) {
@@ -743,12 +817,10 @@ public class RenderTest {
     v.key("Enter", false);
     assert v.page.screen == SceneView.Screen.LIBRARY;
     // A full NASA page must not evict its own first row while painting the last.
-    Method bundled = Pictures.class.getDeclaredMethod("bundled", String.class, boolean.class);
-    bundled.setAccessible(true);
     android.util.LruCache<String, Bitmap> thumbs =
         (android.util.LruCache<String, Bitmap>) field(v.pictures, "small").get(v.pictures);
     for (Gallery.Image image : v.gallery.slides)
-      thumbs.put(image.file, (Bitmap) bundled.invoke(v.pictures, image.file, true));
+      thumbs.put(image.file, Pictures.decode(h, image, v.getWidth(), true));
     for (Gallery.Image image : v.gallery.slides) assert thumbs.get(image.file) != null;
     capture(v, "library");
     int count = thumbs.size();
@@ -760,8 +832,8 @@ public class RenderTest {
     v.trim();
     assert thumbs.size() == 0;
     assert ((android.util.LruCache<?, ?>) field(v.pictures, "full").get(v.pictures)).size() == 0;
-    assert field(v.painter, "previous").get(v.painter) == null;
-    assert field(v.painter, "outgoing").get(v.painter) == null;
+    assert v.painter.frame.current == null;
+    assert v.painter.frame.outgoing == null;
     v.key("Escape", false);
     v.key("ArrowLeft", false);
     v.key("ArrowDown", false);

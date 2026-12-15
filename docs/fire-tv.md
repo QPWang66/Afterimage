@@ -31,3 +31,36 @@ To restore Amazon Home permanently, open Home on Fire and disable its accessibil
 **Menu → System & privacy** shows available internal storage. For an individual app, choose **Settings → Apps → Manage installed apps**, select the app in Fire TV settings and use **Clear cache**. Clearing data also removes settings and sign-in state.
 
 During an APK update, Fire OS may briefly restore the previous app. Updating the art catalog does not require reinstalling the launcher.
+
+## System screensaver
+
+Afterimage Gallery is an optional Android dream. Firmware support on Fire TV still needs device verification. It reads the local collection, selection, hidden images, favorites filter, interval, reduced motion and night preferences. It does not launch Home or monitor other apps. When the chosen source is empty, bundled NASA photos are available offline. If the favorites filter has no playable images, the dream exits.
+
+On TVs with a screensaver picker, choose **Afterimage Gallery**. Otherwise, with ADB connected to the intended TV, check that the service is installed and record the original component before changing it.
+
+```sh
+adb -s "$ANDROID_SERIAL" shell cmd package query-services --brief -a android.service.dreams.DreamService
+adb -s "$ANDROID_SERIAL" shell settings get secure screensaver_enabled
+adb -s "$ANDROID_SERIAL" shell settings get secure screensaver_components
+```
+
+If the list includes `ca.qp.afterimage/.GalleryDream` and the screensaver is already enabled (`1`), save the previous value and select the new service. This leaves the default component and sleep timers alone.
+
+```sh
+adb -s "$ANDROID_SERIAL" shell settings put secure screensaver_components ca.qp.afterimage/.GalleryDream
+adb -s "$ANDROID_SERIAL" shell settings get secure screensaver_components
+```
+
+Pause a video in an app that allows the system screensaver, wait for the system idle timeout, then press a direction key. Confirm the app is visible again. Check uninterrupted playback separately. Apps that keep the display awake or draw their own idle screen can prevent the system dream. Fire OS may reject or reset the selection. The desktop Gallery timer only applies inside QP-OS.
+
+Before uninstalling, restore the original value. Replace `ORIGINAL_COMPONENT` with the recorded component.
+
+```sh
+adb -s "$ANDROID_SERIAL" shell settings put secure screensaver_components ORIGINAL_COMPONENT
+```
+
+If the original value was `null`, run only this command instead.
+
+```sh
+adb -s "$ANDROID_SERIAL" shell settings delete secure screensaver_components
+```

@@ -257,7 +257,10 @@ final class Sky {
   }
 
   boolean night() {
-    JSONObject f = forecast();
+    return night(forecast());
+  }
+
+  static boolean night(JSONObject f) {
     long rise = (long) daily(f, "sunrise"), set = (long) daily(f, "sunset");
     ZonedDateTime now = ZonedDateTime.now(EAST);
     if (rise <= 0 || set <= rise) return now.getHour() < 7 || now.getHour() >= 19;

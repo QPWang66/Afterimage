@@ -1,5 +1,6 @@
 package ca.qp.afterimage;
 
+import android.content.Context;
 import android.graphics.*;
 import android.util.LruCache;
 import java.io.File;
@@ -48,13 +49,7 @@ final class Pictures {
     worker.execute(
         () -> {
           if (generation != token) return;
-          Bitmap raw =
-              image.bundled
-                  ? bundled(file, thumb)
-                  : decode(
-                      new File(view.getContext().getFilesDir(), file).getPath(),
-                      thumb ? width / 5 : width,
-                      thumb || image.art || image.poster);
+          Bitmap raw = decode(view.getContext(), image, width, thumb);
           Bitmap tiny = null;
           if (upload && raw != null && generation == token) {
             tiny = Frost.sample(raw);
@@ -86,12 +81,17 @@ final class Pictures {
     return null;
   }
 
-  private Bitmap bundled(String file, boolean thumb) {
+  static Bitmap decode(Context context, Gallery.Image image, int width, boolean thumb) {
+    if (!image.bundled)
+      return decode(
+          new File(context.getFilesDir(), image.file).getPath(),
+          thumb ? width / 5 : width,
+          thumb || image.art || image.poster);
+
     BitmapFactory.Options opts = new BitmapFactory.Options();
-    int width = Math.min(1920, view.getResources().getDisplayMetrics().widthPixels);
     opts.inSampleSize = thumb ? 4 : 1;
     if (thumb) opts.inPreferredConfig = Bitmap.Config.RGB_565;
-    try (java.io.InputStream in = view.getResources().getAssets().open("nasa/" + file)) {
+    try (java.io.InputStream in = context.getAssets().open("nasa/" + image.file)) {
       Bitmap b = BitmapFactory.decodeStream(in, null, opts);
       if (b == null) return null;
       if (thumb) {
@@ -108,7 +108,7 @@ final class Pictures {
     }
   }
 
-  private Bitmap decode(String path, int width, boolean fit) {
+  private static Bitmap decode(String path, int width, boolean fit) {
     BitmapFactory.Options opts = new BitmapFactory.Options();
     opts.inJustDecodeBounds = true;
     BitmapFactory.decodeFile(path, opts);

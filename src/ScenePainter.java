@@ -20,10 +20,8 @@ final class ScenePainter {
   private final Path heart = new Path();
   private float u;
   private Canvas c;
-  private Bitmap previous, outgoing;
+  final GalleryFrame frame = new GalleryFrame();
   private Image displayed;
-  private boolean previousFit, outgoingFit;
-  private long fadeStart;
   private final FocusMotion outline = new FocusMotion(), highlight = new FocusMotion();
   private long panelStart, appsStart, dockStart;
   private android.widget.ImageView reveal;
@@ -45,7 +43,7 @@ final class ScenePainter {
     feather = null;
     outline.reset();
     highlight.reset();
-    outgoing = null;
+    frame.outgoing = null;
     closing = null;
     glass.reset();
     panelStart = openingPanel ? start() : 0;
@@ -67,15 +65,15 @@ final class ScenePainter {
   // Animate the existing texture above Today. Forecast and schedule layout only run on data
   // changes.
   private void revealToday() {
-    if (previous == null
+    if (frame.current == null
         || !FocusMotion.enabled(v)
         || !(v.getParent() instanceof android.widget.FrameLayout)) return;
     reveal = new android.widget.ImageView(v.home);
     reveal.setScaleType(
-        previousFit
+        frame.fit
             ? android.widget.ImageView.ScaleType.FIT_CENTER
             : android.widget.ImageView.ScaleType.CENTER_CROP);
-    reveal.setImageBitmap(previous);
+    reveal.setImageBitmap(frame.current);
     if (v.night()) reveal.setColorFilter(0x720d0804, PorterDuff.Mode.SRC_ATOP);
     ((android.widget.FrameLayout) v.getParent()).addView(reveal);
     reveal.animate().alpha(0).setDuration(280).withEndAction(this::finishReveal).start();
@@ -132,11 +130,11 @@ final class ScenePainter {
   void todayBackground() {
     background(v.wallpaper());
     boolean overview = v.page.screen == Screen.LIVE && v.dashboard.f.tab == 0;
-    image(frost.today(v.pictures.sample(previous), overview), 0, 0, 100, 56.25f, false);
+    image(frost.today(v.pictures.sample(frame.current), overview), 0, 0, 100, 56.25f, false);
   }
 
   private void appsBackground(float t) {
-    Bitmap blur = frost.grid(v.pictures.sample(previous));
+    Bitmap blur = frost.grid(v.pictures.sample(frame.current));
     float zoom = 1.65f * t;
     image(
         blur,
@@ -229,7 +227,7 @@ final class ScenePainter {
     finishReveal();
     feather = null;
     closing = null;
-    previous = outgoing = null;
+    frame.clear();
     displayed = null;
   }
 
@@ -458,38 +456,12 @@ final class ScenePainter {
 
   private void background(Image im) {
     Bitmap b = v.pictures.get(im, false);
-    long now = android.os.SystemClock.uptimeMillis();
-    if (b != null && b != previous) {
-      outgoing = v.idle && FocusMotion.enabled(v) ? previous : null;
-      outgoingFit = previousFit;
-      previous = b;
-      fadeStart = now;
-    }
     if (b != null) {
       displayed = im;
-      previousFit = im.art || b.getWidth() < b.getHeight();
+      frame.show(b, im.art, v.idle && b != frame.current && FocusMotion.enabled(v));
     }
-    if (!v.idle || now - fadeStart >= 900) outgoing = null;
-    if (previous == null || previousFit || outgoing != null) c.drawColor(0xff201e1c);
-    int alpha = 255;
-    if (outgoing != null) {
-      float t = (now - fadeStart) / 900f;
-      alpha = Math.round(255 * t * t * (3 - 2 * t));
-      image(outgoing, 0, 0, 100, 56.25f, outgoingFit);
-      if (previousFit) {
-        float scale = Math.min(100f / previous.getWidth(), 56.25f / previous.getHeight());
-        float dx = (100 - previous.getWidth() * scale) / 2,
-            dy = (56.25f - previous.getHeight() * scale) / 2;
-        int color = Color.argb(alpha, 32, 30, 28);
-        rect(0, 0, dx, 56.25f, 0, color);
-        rect(100 - dx, 0, dx, 56.25f, 0, color);
-        rect(0, 0, 100, dy, 0, color);
-        rect(0, 56.25f - dy, 100, dy, 0, color);
-      }
-      v.postInvalidateOnAnimation();
-    }
-    image(previous, 0, 0, 100, 56.25f, previousFit, alpha);
-    if (v.night()) c.drawColor(0x720d0804);
+    if (!v.idle) frame.outgoing = null;
+    frame.draw(c, v, v.night());
   }
 
   private void home() {
@@ -578,13 +550,13 @@ final class ScenePainter {
     if (im.art) {
       c.drawColor(0xff201e1c);
       Bitmap b = v.pictures.get(im, false);
-      if (b != null) previous = b;
+      if (b != null) frame.current = b;
       if (v.page.quiet) {
-        image(previous, 0, 0, 100, 56.25f, true);
+        image(frame.current, 0, 0, 100, 56.25f, true);
         if (v.page.more || v.loadingSince != 0) heart(im);
         return;
       }
-      image(previous, 2, 2.25f, 68, 51.75f, true);
+      image(frame.current, 2, 2.25f, 68, 51.75f, true);
       float y = lines(im.museum, 72, 15, 23, 1.14f, MUTED, 2, false);
       y = lines(im.title, 72, y + 1, 23, 2.35f, PAPER, 5, true);
       y = lines(im.caption(), 72, y + 1.2f, 23, 1.32f, PAPER, 4, false);
@@ -600,8 +572,8 @@ final class ScenePainter {
     } else if (v.page.screen == Screen.MORE || im.poster) {
       c.drawColor(0xff201e1c);
       Bitmap b = v.pictures.get(im, false);
-      if (b != null) previous = b;
-      image(previous, 0, 0, 100, 56.25f, true);
+      if (b != null) frame.current = b;
+      image(frame.current, 0, 0, 100, 56.25f, true);
     } else {
       background(im);
       p.setShader(shade);
@@ -701,7 +673,7 @@ final class ScenePainter {
         c,
         u,
         t,
-        page.quick() ? frost.from(v.pictures.sample(previous)) : null,
+        page.quick() ? frost.from(v.pictures.sample(frame.current)) : null,
         frost.tint);
     opacity = 1;
   }
