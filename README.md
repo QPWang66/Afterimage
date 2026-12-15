@@ -4,7 +4,7 @@ A native Fire TV launcher that keeps the same film still in view while you check
 
 [![QP-OS on Fire TV with Blade Runner and the six-app dock](docs/previews/home.jpg)](docs/previews/afterimage.mp4)
 
-**[Watch the 40-second Fire TV walkthrough](docs/previews/afterimage.mp4)**  /  [Install](#install)  /  [Remote guide](#using-the-remote)  /  [Device measurements](docs/validation.md)
+**[Watch the 40-second Fire TV walkthrough](docs/previews/afterimage.mp4)**  /  [Install](#install)  /  [Home button](#use-the-home-button)  /  [TMDB](#connect-cinema)  /  [My Teams](#follow-your-teams)  /  [Remote guide](#using-the-remote)  /  [Device measurements](docs/validation.md)
 
 ## From the first app, press Left
 
@@ -28,17 +28,73 @@ The screenshots and silent video come from a physical Fire TV running QP-OS at 1
 
 ## Install
 
-Use a JDK, Android SDK Platform 35 and Build Tools 35.0.0. The target device needs Android 8 or later. Enable ADB debugging and authorize the computer on the TV.
+**Start without an API key.** Home, Apps and the bundled NASA gallery work offline. Weather, museum art and the default sports feeds use the internet without a personal key. One optional **TMDB API Read Access Token** powers Cinema, movie artwork and film details on the TV. No server is required for this setup.
+
+### 1. Connect your TV
+
+Use an Android-based Fire TV running Android 8 or later. On your computer, install Git, Python 3, a JDK (17 or later) and [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) with `adb` on your PATH. The commands below use Bash.
+
+1. Put the computer and TV on the same trusted network. On the TV, open **Settings → My Fire TV** (or **Device & Software**) **→ About → Network** and note the IP address.
+2. Under **Developer Options**, enable **ADB Debugging**. If the menu is hidden, highlight the device name in **About**, press Select seven times and go back. See [Amazon’s ADB guide](https://developer.amazon.com/docs/fire-tv/connecting-adb-to-device.html).
+3. Replace the example IP below. Accept the debugging prompt on the TV. The device must appear as `device` in the list. If it shows `unauthorized`, accept the prompt and reconnect.
 
 ```sh
-bash build.sh
+export ANDROID_SERIAL=192.168.1.50:5555
+adb connect "$ANDROID_SERIAL"
 adb devices
+```
+
+### 2. Build and launch
+
+In the same terminal, clone the repository with an account that has access. If you already have the source, run the last two commands from the project root.
+
+```sh
+git clone https://github.com/QPWang66/Afterimage.git
+cd Afterimage
+bash build.sh
 bash install.sh
 ```
 
-The first build downloads AndroidSVG and ZXing Core from Maven Central. The build checks both SHA-256 digests. On macOS it can install missing Android tools through Homebrew. Set `ANDROID_HOME` for an existing SDK or `ANDROID_SERIAL` to select a TV. The installer uses Python 3 and ADB.
+The installer updates `ca.qp.afterimage` and opens **QP-OS**. You should see the wallpaper and app dock. Press Down to see installed apps. Installation alone leaves the physical Home button assigned to Amazon.
 
-The debug APK is written to `out/Afterimage.apk`. Keep `~/.android/afterimage-debug.jks` to sign future updates to `ca.qp.afterimage`. The [Fire TV setup and recovery guide](docs/fire-tv.md) covers the optional Home button helper, firmware limitations and returning to Amazon Home.
+The build uses Android SDK Platform 35 and Build Tools 35.0.0. Set `ANDROID_HOME` to your SDK directory. The script can install missing components using `sdkmanager` and, on macOS, obtain the command-line tools through Homebrew. It verifies the AndroidSVG and ZXing downloads. Keep `~/.android/afterimage-debug.jks` private and reuse it for updates. The output is a debug build in `out/Afterimage.apk`. A differently signed APK cannot update it in place.
+
+## Use the Home button
+
+On the tested Fire OS 8 TV, **Home on Fire** redirects a single Home press from another app to QP-OS. This optional third-party helper needs accessibility access and permission to write secure settings. Review the [helper documentation](https://github.com/toolicious/home-on-fire#readme) before granting access. Keep Amazon’s launcher enabled.
+
+Download `home-on-fire.apk` from [Home on Fire releases](https://github.com/toolicious/home-on-fire/releases). In the terminal where you set `ANDROID_SERIAL`, run these commands from the download directory.
+
+```sh
+adb -s "$ANDROID_SERIAL" install -r home-on-fire.apk
+adb -s "$ANDROID_SERIAL" shell pm grant io.github.toolicious.homeonfire android.permission.WRITE_SECURE_SETTINGS
+adb -s "$ANDROID_SERIAL" shell am start -n io.github.toolicious.homeonfire/.MainActivity
+```
+
+1. In Home on Fire, turn on **Accessibility service**, select **Choose target app → QP-OS** and enable **Replace Home button**. **Launch on boot** is optional.
+2. Open another app and press Home once to verify. Support and delay vary by Fire OS version.
+3. To visit Amazon Home, move right past All apps and select **Fire TV Home**. To undo the shortcut, disable the helper’s Home replacement, launch on boot and accessibility service. See [setup and recovery](docs/fire-tv.md).
+
+## Connect Cinema
+
+1. Sign in to [TMDB API settings](https://www.themoviedb.org/settings/api) and request API access if needed. Copy the long **[API Read Access Token](https://developer.themoviedb.org/docs/authentication-application)**. The short API key and account password will not work.
+2. On Home, press **Menu → Today → TMDB**. Enter the token alone, without a `Bearer` prefix, and choose **Save**. For hidden input on a computer with OpenSSL 3, use `python3 pair.py --serial "$ANDROID_SERIAL"` from the project root instead.
+3. Check for **TMDB · Connected**. The TV verifies the token and protects it with Android Keystore. To remove it, open the same setting and choose **Remove**.
+4. Choose **Menu → Display & Gallery → Wallpaper source → Cinema** for film stills. To browse Canadian listings, press Left at the first dock app, then Right to Cinema. Allow time for the first download.
+
+Keep the token out of source files, terminal commands and screenshots. The optional [Mac batch importer](docs/library.md) prompts separately and can use the same token.
+
+## Follow your teams
+
+1. From Home, press **Menu → Today → My Teams**. From the Sports tab, Menu opens My Teams directly.
+2. Choose **Add team → sport → league → team**. Use **Search** to narrow the list. A check mark confirms the selection. Repeat to follow up to 24 teams.
+3. Press Back to return to My Teams. Select a team and choose **Make primary** or **Unfollow**. The star marks the primary team. Oklahoma City Thunder is the initial selection.
+4. Enable **Hide scores** to avoid spoilers. Open a game and choose **Reveal score** to reveal that game only.
+5. With both tabs visible, press Left from the first dock app, then Right twice to reach Sports. Press Up for past results or Down for upcoming games. Inside the list, Left and Right filter by league.
+
+Leave **System & privacy → Advanced → Sports service** blank for direct updates. In **Menu → Today**, choose **Location** to switch between Toronto and Whitby, or **Visible sections** to restore a hidden tab. See [Today and sports coverage](docs/live.md) for provider limits.
+
+Once you finish setup, you can disconnect ADB and turn off debugging. Daily use requires no computer.
 
 ## Using the remote
 
