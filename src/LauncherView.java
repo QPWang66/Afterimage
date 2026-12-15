@@ -96,7 +96,8 @@ final class LauncherView extends View {
     for (int i = 0; i < dock.length; i++) if (dock[i].id.equals(selected)) focus.dock = i;
     focus.resize(tiles.length, focus.dock);
     motion.reset();
-    prepare();
+    // Package updates in the background only refresh the list; onResume reloads icons.
+    if (!released) prepare();
     home.scene.invalidate();
   }
 
@@ -170,7 +171,10 @@ final class LauncherView extends View {
         });
   }
 
+  boolean released;
+
   void release() {
+    released = true;
     for (Tile tile : dock) {
       tile.wanted = false;
       tile.icon = null;

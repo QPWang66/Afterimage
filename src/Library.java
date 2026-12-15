@@ -68,13 +68,12 @@ public final class Library {
   private void trimBackdrops(JSONArray films, int limit) throws JSONException {
     Set<String> personal = new HashSet<>();
     for (int i = 0; i < films.length(); i++) personal.add(films.getJSONArray(i).getString(4));
-    for (String name : new String[] {"art.json", "related.json"}) {
-      JSONArray works = protectedManifest(name);
-      for (int i = 0; i < works.length(); i++)
-        personal.add(works.getJSONObject(i).getString("filename"));
-    }
-    JSONArray daily = protectedManifest("daily.json");
-    for (String provider : new String[] {"tmdb-live", "nasa"})
+    JSONArray works = protectedManifest("art.json");
+    for (int i = 0; i < works.length(); i++)
+      personal.add(works.getJSONObject(i).getString("filename"));
+    JSONArray daily = protectedManifest("daily.json"), related = protectedManifest("related.json");
+    // "tmdb" rows outside movies.json are Related posters: personal films stay protected above.
+    for (String provider : new String[] {"tmdb-live", "nasa", "tmdb"})
       try (Cursor c =
           db.rawQuery(
               "SELECT image_id,filename FROM images WHERE provider=? AND image_id NOT IN"
@@ -91,15 +90,21 @@ public final class Library {
           else if (limit == 0) throw new IllegalStateException("Could not clear wallpaper");
         }
       }
-    if (daily.length() <= limit) return;
+    if (daily.length() <= limit && related.length() <= limit) return;
     Set<String> saved = new HashSet<>();
     try (Cursor c = db.rawQuery("SELECT image_id FROM favorites", null)) {
       while (c.moveToNext()) saved.add(c.getString(0));
     }
-    // Keep the small metadata history for deduplication, only retire the JPEG.
+    retire(daily, limit, personal, saved);
+    retire(related, limit, personal, saved);
+  }
+
+  // Keep the small metadata history for deduplication, only retire the JPEG.
+  private void retire(JSONArray rows, int limit, Set<String> personal, Set<String> saved)
+      throws JSONException {
     int kept = 0;
-    for (int i = daily.length() - 1; i >= 0; i--) {
-      JSONObject row = daily.getJSONObject(i);
+    for (int i = rows.length() - 1; i >= 0; i--) {
+      JSONObject row = rows.getJSONObject(i);
       String name = row.optString("filename");
       if (!name.matches(ART) || !personal.add(name) || saved.contains(row.optString("image_id")))
         continue;

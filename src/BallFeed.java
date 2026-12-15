@@ -61,6 +61,8 @@ final class BallFeed {
           }
         } catch (IOException e) {
           offline = true;
+        } catch (JSONException e) {
+          // A garbled 200 counts as a failed fetch: fall back to the cached copy below.
         }
       }
       partial = true;
@@ -209,7 +211,12 @@ final class BallFeed {
                   .plusDays(offset)
                   .format(DateTimeFormatter.BASIC_ISO_DATE)
                   .equals(data.optString("date"))) continue;
-          long stamp = OffsetDateTime.parse(data.getString("generated_at")).toEpochSecond();
+          long stamp;
+          try {
+            stamp = OffsetDateTime.parse(data.getString("generated_at")).toEpochSecond();
+          } catch (java.time.DateTimeException e) {
+            continue;
+          }
           if (stamp > now + 60 || stamp < now - (offset < 0 ? 8 * 86400L : 172800L)) continue;
           JSONArray list = data.getJSONArray("games");
           for (int i = 0; i < list.length(); i++) {

@@ -30,7 +30,7 @@ final class DashboardNet {
     try {
       int code = c.getResponseCode();
       if (code < 200 || code >= 300)
-        throw new Failure(code, Math.max(60, c.getHeaderFieldInt("Retry-After", 60)));
+        throw new Failure(code, Math.min(3600, Math.max(60, c.getHeaderFieldInt("Retry-After", 60))));
       if (c.getContentLength() > limit) throw new IOException();
       try (InputStream input = c.getInputStream();
           ByteArrayOutputStream data = new ByteArrayOutputStream()) {

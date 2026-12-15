@@ -301,6 +301,7 @@ final class CinemaFeed {
                   Math.max(
                       seconds * 1000,
                       c.getHeaderFieldDate("Retry-After", 0) - System.currentTimeMillis()));
+          retry = Math.min(retry, 3600000);
         }
         if (status == 429 && bearer != null)
           home.prefs.edit().putLong("cinema.retry", System.currentTimeMillis() + retry).apply();

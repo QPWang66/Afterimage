@@ -85,6 +85,9 @@ final class DailyArt {
       int width = Math.round(opts.outWidth / scale), height = Math.round(opts.outHeight / scale);
       opts.inJustDecodeBounds = false;
       opts.inSampleSize = Integer.highestOneBit((int) scale);
+      // Same peak cap as Pictures: a near-4K scan decodes at half size, then scales up < 2%.
+      while ((long) (opts.outWidth / opts.inSampleSize) * (opts.outHeight / opts.inSampleSize)
+          > 4300000L) opts.inSampleSize *= 2;
       Bitmap raw = BitmapFactory.decodeFile(temp.getPath(), opts);
       if (raw == null) return null;
       Bitmap bitmap = Bitmap.createScaledBitmap(raw, width, height, true);

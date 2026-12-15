@@ -391,6 +391,14 @@ final class SceneView extends View {
     invalidate();
   }
 
+  // Visible launcher under memory pressure: keep the image on screen, drop everything else.
+  void trimVisible() {
+    dashboard.trim();
+    pictures.dropThumbnails();
+    Image image = current();
+    if (image != null) pictures.keepCurrent(image);
+  }
+
   void destroy() {
     cancelLookup();
     removeCallbacks(hideHeart);

@@ -150,7 +150,7 @@ public class Home extends Activity {
   }
 
   private String reclaimBackgroundMemory() {
-    runOnUiThread(scene::trim);
+    runOnUiThread(scene::trimVisible);
     if (android.os.Build.VERSION.SDK_INT >= 34)
       return "QP-OS caches cleared · Android limits app cleanup";
     AudioManager audio = getSystemService(AudioManager.class);
@@ -339,6 +339,7 @@ public class Home extends Activity {
   @Override
   public void onResume() {
     super.onResume();
+    launcher.released = false;
     launcher.prepare();
     scene.resume();
   }
@@ -366,8 +367,10 @@ public class Home extends Activity {
   @Override
   public void onTrimMemory(int level) {
     super.onTrimMemory(level);
-    if (level >= TRIM_MEMORY_RUNNING_LOW) scene.trim();
-    if (level >= TRIM_MEMORY_UI_HIDDEN) launcher.release();
+    if (level >= TRIM_MEMORY_UI_HIDDEN) {
+      scene.trim();
+      launcher.release();
+    } else if (level >= TRIM_MEMORY_RUNNING_LOW) scene.trimVisible();
   }
 
   @Override
