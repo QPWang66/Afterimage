@@ -12,7 +12,7 @@ import org.json.*;
 /** Layout coordinates use a 100 by 56.25 TV frame. Text is measured at display resolution. */
 final class ScenePainter {
   static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
-  static final int PAPER = 0xfffaf5ee, MUTED = 0xffc5bcb3, FOCUS = 0xffffeacf, WALL = 0xff151416;
+  static final int PAPER = 0xfffaf5ee, MUTED = 0xffdcd6ce, FOCUS = 0xffffeacf, WALL = 0xff151416;
   static final int LINE = 0x38dcd1c1, INSET = 0xff24211f;
   private final SceneView v;
   private final TextPaint p = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -21,48 +21,131 @@ final class ScenePainter {
   private float u;
   private Canvas c;
   private Bitmap previous, outgoing;
+  private Image displayed;
   private boolean previousFit, outgoingFit;
   private long fadeStart;
   private final FocusMotion outline = new FocusMotion(), highlight = new FocusMotion();
-  private long panelStart;
+  private long panelStart, appsStart, dockStart;
+  private android.widget.ImageView reveal;
   private int rowColumn;
+  private Page closing;
+  private final Frost frost = new Frost();
+  private final GlassPanel glass = new GlassPanel();
+  private LinearGradient shade, contrast;
+  private float opacity = 1;
+  private Shader feather;
+  private int featureId;
+  private float featureHeight;
+
+  private long start() {
+    return FocusMotion.enabled(v) ? android.os.SystemClock.uptimeMillis() : 0;
+  }
 
   void changed(boolean openingPanel) {
+    feather = null;
     outline.reset();
     highlight.reset();
     outgoing = null;
-    panelStart = openingPanel && FocusMotion.enabled(v) ? android.os.SystemClock.uptimeMillis() : 0;
+    closing = null;
+    glass.reset();
+    panelStart = openingPanel ? start() : 0;
+    dockStart = appsStart = 0;
+    finishReveal();
   }
 
-  private LinearGradient shade;
-  private final Path cover = new Path();
-  private Shader warmth, dusk, grain;
-  private static final int NIGHT = 0xff17171b, SAND = 0xff5a493a, SLATE = 0xff2c3942;
-
-  void todayBackground() {
-    if (warmth == null) {
-      warmth = new RadialGradient(15 * u, 3 * u, 58 * u, SAND, NIGHT, Shader.TileMode.CLAMP);
-      dusk =
-          new RadialGradient(
-              94 * u, 62 * u, 51 * u, SLATE, Color.TRANSPARENT, Shader.TileMode.CLAMP);
-      int[] pixels = new int[128 * 128];
-      Random random = new Random(17);
-      for (int i = 0; i < pixels.length; i++)
-        pixels[i] = Color.argb(random.nextInt(10), 255, 242, 220);
-      grain =
-          new BitmapShader(
-              Bitmap.createBitmap(pixels, 128, 128, Bitmap.Config.ARGB_8888),
-              Shader.TileMode.REPEAT,
-              Shader.TileMode.REPEAT);
+  void transition(Page old, Page next) {
+    changed(next.screen == Screen.MENU && old.screen != Screen.MENU);
+    if (old.quick() && next.screen == Screen.HOME) {
+      panelStart = start();
+      if (panelStart != 0) closing = old;
     }
+    if (old.screen == Screen.HOME && next.screen == Screen.LIVE) revealToday();
+    if (old.screen == Screen.HOME && next.screen == Screen.WALLPAPER && next.quiet) fadeDock();
+    if (next.screen == Screen.HOME && old.screen != Screen.MENU) enterDock(false);
+  }
+
+  // Animate the existing texture above Today. Forecast and schedule layout only run on data
+  // changes.
+  private void revealToday() {
+    if (previous == null
+        || !FocusMotion.enabled(v)
+        || !(v.getParent() instanceof android.widget.FrameLayout)) return;
+    reveal = new android.widget.ImageView(v.home);
+    reveal.setScaleType(
+        previousFit
+            ? android.widget.ImageView.ScaleType.FIT_CENTER
+            : android.widget.ImageView.ScaleType.CENTER_CROP);
+    reveal.setImageBitmap(previous);
+    if (v.night()) reveal.setColorFilter(0x720d0804, PorterDuff.Mode.SRC_ATOP);
+    ((android.widget.FrameLayout) v.getParent()).addView(reveal);
+    reveal.animate().alpha(0).setDuration(280).withEndAction(this::finishReveal).start();
+  }
+
+  private void finishReveal() {
+    if (reveal == null) return;
+    reveal.animate().cancel();
+    if (reveal.getParent() != null)
+      ((android.view.ViewGroup) reveal.getParent()).removeView(reveal);
+    reveal = null;
+  }
+
+  void fadeDock() {
+    dockStart = start();
+  }
+
+  void apps(boolean opening) {
+    closing = null;
+    appsStart = start();
+    enterDock(opening);
+  }
+
+  private void enterDock(boolean grid) {
+    LauncherView dock = v.home.launcher;
+    dock.animate().cancel();
+    boolean animate = FocusMotion.enabled(v);
+    dock.setAlpha(animate ? 0 : 1);
+    dock.setTranslationY(animate ? v.getWidth() * (grid ? .018f : .008f) : 0);
+    if (animate)
+      dock.animate()
+          .alpha(1)
+          .translationY(0)
+          .setDuration(240)
+          .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f))
+          .start();
+  }
+
+  private float progress(long start) {
+    if (start == 0) return 1;
+    float t = (android.os.SystemClock.uptimeMillis() - start) / 280f;
+    if (t >= 1) return 1;
+    v.postInvalidateOnAnimation();
+    return 1 - (1 - t) * (1 - t) * (1 - t);
+  }
+
+  private void wash(Shader shader) {
+    p.setShader(shader);
     p.setAlpha(255);
-    p.setShader(warmth);
-    c.drawPaint(p);
-    p.setShader(dusk);
-    c.drawPaint(p);
-    p.setShader(grain);
     c.drawPaint(p);
     p.setShader(null);
+  }
+
+  void todayBackground() {
+    background(v.wallpaper());
+    boolean overview = v.page.screen == Screen.LIVE && v.dashboard.f.tab == 0;
+    image(frost.today(v.pictures.sample(previous), overview), 0, 0, 100, 56.25f, false);
+  }
+
+  private void appsBackground(float t) {
+    Bitmap blur = frost.grid(v.pictures.sample(previous));
+    float zoom = 1.65f * t;
+    image(
+        blur,
+        -zoom,
+        -.5625f * zoom,
+        100 + 2 * zoom,
+        56.25f + 1.125f * zoom,
+        false,
+        Math.round(244 * t));
   }
 
   void daylight(Daylight daylight, float position) {
@@ -71,6 +154,7 @@ final class ScenePainter {
 
   void todayMark() {
     p.setColor(PAPER);
+    p.setAlpha(255);
     p.setStyle(Paint.Style.STROKE);
     p.setStrokeWidth(.12f * u);
     c.drawCircle(6.6f * u, 4.12f * u, .96f * u, p);
@@ -86,15 +170,51 @@ final class ScenePainter {
     p.setLetterSpacing(0);
   }
 
-  void cover(Bitmap bitmap, float x, float y, float w, float h, boolean fit) {
-    c.save();
-    cover.reset();
-    cover.addRoundRect(
-        x * u, y * u, (x + w) * u, (y + h) * u, 1.25f * u, 1.25f * u, Path.Direction.CW);
-    c.clipPath(cover);
-    image(bitmap, x, y, w, h, fit);
-    shade(x, y, w, h);
-    c.restore();
+  void feature(Bitmap b, float bottom) {
+    if (b == null) return;
+    // Feather the feature into the same wallpaper without allocating a full-screen layer.
+    if (feather == null || featureId != b.getGenerationId() || featureHeight != bottom) {
+      float w = 58 * u, top = 6 * u, h = bottom * u - top;
+      BitmapShader photo = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+      Matrix m = new Matrix();
+      float scale = Math.max(w / b.getWidth(), h / b.getHeight());
+      m.setScale(scale, scale);
+      m.postTranslate((w - scale * b.getWidth()) / 2, top + (h - scale * b.getHeight()) / 2);
+      photo.setLocalMatrix(m);
+      Shader side = new LinearGradient(w * .63f, 0, w, 0, Color.WHITE, 0, Shader.TileMode.CLAMP);
+      Shader vertical =
+          new LinearGradient(
+              0,
+              top,
+              0,
+              top + h,
+              new int[] {0, Color.WHITE, Color.WHITE, 0},
+              new float[] {0, .23f, .47f, 1},
+              Shader.TileMode.CLAMP);
+      feather =
+          new ComposeShader(
+              new ComposeShader(photo, side, PorterDuff.Mode.DST_IN),
+              vertical,
+              PorterDuff.Mode.DST_IN);
+      featureHeight = bottom;
+      featureId = b.getGenerationId();
+    }
+    p.setShader(feather);
+    p.setAlpha(255);
+    c.drawRect(0, 6 * u, 58 * u, bottom * u, p);
+    p.setShader(null);
+  }
+
+  void title(String title, float x, float y, float size, float width) {
+    font(size, PAPER, false);
+    p.setTypeface(Typeface.SERIF);
+    float fit = width * u / Math.max(1, p.measureText(title));
+    p.setTextSize(size * u * Math.max(.64f, Math.min(1, fit)));
+    c.drawText(
+        TextUtils.ellipsize(title, p, width * u, TextUtils.TruncateAt.END).toString(),
+        x * u,
+        y * u,
+        p);
   }
 
   ScenePainter(SceneView v) {
@@ -106,7 +226,11 @@ final class ScenePainter {
   }
 
   void trim() {
+    finishReveal();
+    feather = null;
+    closing = null;
     previous = outgoing = null;
+    displayed = null;
   }
 
   void draw(Canvas canvas) {
@@ -116,26 +240,34 @@ final class ScenePainter {
       outline.reset();
       highlight.reset();
       u = width;
-      warmth = null;
+      feather = null;
+      contrast =
+          new LinearGradient(0, 0, width * 68, 0, 0x7706080b, 0x0006080b, Shader.TileMode.CLAMP);
       shade =
           new LinearGradient(
               0,
               0,
               0,
               56.25f * u,
-              new int[] {0x33000000, 0x00060609, 0xed060609},
+              new int[] {0x78000000, 0x00060609, 0xed060609},
               new float[] {0, .43f, 1},
               Shader.TileMode.CLAMP);
     }
     Page page = v.page;
     if (v.idle) {
+      closing = null;
       background(v.wallpaper());
       if (v.heart) heart(v.wallpaper());
     } else
       switch (page.screen) {
         case HOME:
           background(v.wallpaper());
-          home();
+          if (v.home.launcher.focus.grid) appsBackground(progress(appsStart));
+          else {
+            float t = progress(appsStart);
+            if (t < 1) appsBackground(1 - t);
+            home();
+          }
           break;
         case LIBRARY:
         case SAVED:
@@ -150,9 +282,11 @@ final class ScenePainter {
             settings(parent);
             break;
           }
-          if (parent != null && parent.screen == Screen.HOME && v.home.launcher.focus.grid)
+          if (parent != null && parent.screen == Screen.HOME && v.home.launcher.focus.grid) {
+            background(v.wallpaper());
+            appsBackground(1);
             v.home.launcher.draw(c);
-          else {
+          } else {
             if (parent != null && (parent.screen == Screen.PHOTO || parent.screen == Screen.MORE)) {
               c.drawColor(WALL);
               image(
@@ -165,8 +299,7 @@ final class ScenePainter {
               background(v.wallpaper());
             else todayBackground();
           }
-          c.drawColor(0x60000000);
-          panel();
+          panel(page, progress(panelStart));
           break;
         case LIVE:
         case SPORTS:
@@ -178,11 +311,19 @@ final class ScenePainter {
         default:
           viewer(v.current());
       }
+    float dock = progress(dockStart);
+    if (dock < 1 && (v.idle || page.screen == Screen.WALLPAPER)) {
+      c.saveLayerAlpha(0, 0, v.getWidth(), v.getHeight(), Math.round(255 * (1 - dock)));
+      home();
+      v.home.launcher.draw(c);
+      c.restore();
+    }
     c = null;
   }
 
   void rect(float x, float y, float w, float h, float radius, int color) {
     p.setColor(color);
+    if (opacity < 1) p.setAlpha(Math.round(p.getAlpha() * opacity));
     c.drawRoundRect(x * u, y * u, (x + w) * u, (y + h) * u, radius * u, radius * u, p);
   }
 
@@ -195,7 +336,7 @@ final class ScenePainter {
     rowColumn = (int) x;
     r.set(x * u, y * u, (x + w) * u, (y + h) * u);
     RectF bounds = highlight.follow(v, r, 95);
-    p.setColor(0xd54a4137);
+    p.setColor(0x42fff1da);
     c.drawRoundRect(bounds, .55f * u, .55f * u, p);
     rect(x, y + .72f, .24f, h - 1.44f, .12f, FOCUS);
   }
@@ -203,7 +344,7 @@ final class ScenePainter {
   float tab(String label, float x, float baseline, float size, boolean active, boolean focused) {
     font(size, PAPER, false);
     float width = p.measureText(label) / u;
-    if (focused) rect(x - 1.15f, baseline - size * 1.44f, width + 2.3f, size * 2.2f, .55f, FOCUS);
+    if (focused) rect(x - 1.15f, baseline - size * 1.44f, width + 2.3f, size * 2.2f, 2f, FOCUS);
     else if (active) rect(x, baseline + 1, width, .19f, .09f, FOCUS);
     text(label, x, baseline, size, focused ? WALL : active ? FOCUS : MUTED, width + .25f, false);
     return x + width + 4.3f;
@@ -250,6 +391,7 @@ final class ScenePainter {
 
   private void font(float size, int color, boolean emphasis) {
     p.setColor(color);
+    if (opacity < 1) p.setAlpha(Math.round(p.getAlpha() * opacity));
     p.setTypeface(emphasis ? MEDIUM : Typeface.DEFAULT);
     p.setTextSize(size * u);
     p.setLetterSpacing(emphasis ? -.018f : 0);
@@ -307,7 +449,7 @@ final class ScenePainter {
     float left = (x + w / 2) * u - dw / 2, top = (y + h / 2) * u - dh / 2;
     r.set(left, top, left + dw, top + dh);
     p.setColor(Color.WHITE);
-    p.setAlpha(alpha);
+    p.setAlpha(Math.round(alpha * opacity));
     c.save();
     c.clipRect(x * u, y * u, (x + w) * u, (y + h) * u);
     c.drawBitmap(b, null, r, p);
@@ -315,7 +457,6 @@ final class ScenePainter {
   }
 
   private void background(Image im) {
-    c.drawColor(0xff201e1c);
     Bitmap b = v.pictures.get(im, false);
     long now = android.os.SystemClock.uptimeMillis();
     if (b != null && b != previous) {
@@ -324,8 +465,12 @@ final class ScenePainter {
       previous = b;
       fadeStart = now;
     }
-    if (b != null) previousFit = im.art || b.getWidth() < b.getHeight();
+    if (b != null) {
+      displayed = im;
+      previousFit = im.art || b.getWidth() < b.getHeight();
+    }
     if (!v.idle || now - fadeStart >= 900) outgoing = null;
+    if (previous == null || previousFit || outgoing != null) c.drawColor(0xff201e1c);
     int alpha = 255;
     if (outgoing != null) {
       float t = (now - fadeStart) / 900f;
@@ -348,6 +493,7 @@ final class ScenePainter {
   }
 
   private void home() {
+    wash(contrast);
     p.setShader(shade);
     p.setAlpha(255);
     c.drawRect(0, 0, 100 * u, 56.25f * u, p);
@@ -360,7 +506,7 @@ final class ScenePainter {
     p.setStyle(Paint.Style.FILL);
     text("QP-OS", 9.45f, 5.42f, 1.46f, Color.WHITE, 15, true);
     right(v.time(LocalTime.now()), 94.4f, 5.52f, 1.65f, Color.WHITE, 12);
-    Image im = v.wallpaper();
+    Image im = displayed;
     if (im == null) return;
     String kind = im.nasa ? "Earth from orbit" : im.art ? im.museum : "Cinema";
     float size = Math.min(6.4f, 112f / Math.max(1, im.title.length()));
@@ -545,43 +691,31 @@ final class ScenePainter {
     if ("About QP-OS".equals(section.title)) image(v.dashboard.logo, 38.5f, 35, 20, 3, true);
   }
 
-  private void panel() {
-    Page page = v.page;
-    c.save();
-    long elapsed = android.os.SystemClock.uptimeMillis() - panelStart;
-    if (panelStart > 0 && elapsed < 165) {
-      float t = 1 - elapsed / 165f;
-      c.translate(6 * u * t * t * t, 0);
-      v.postInvalidateOnAnimation();
+  private void panel(Page page, float t) {
+    c.drawColor(Color.argb(Math.round(100 * t), 0, 0, 0));
+    opacity = t;
+    glass.draw(
+        this,
+        v,
+        page,
+        c,
+        u,
+        t,
+        page.quick() ? frost.from(v.pictures.sample(previous)) : null,
+        frost.tint);
+    opacity = 1;
+  }
+
+  void exitPanel(Canvas canvas) {
+    if (closing == null) return;
+    float t = progress(panelStart);
+    if (t == 1) closing = null;
+    else {
+      c = canvas;
+      panel(closing, 1 - t);
+      c = null;
+      v.home.launcher.postInvalidateOnAnimation();
     }
-    rect(61, 0, 39, 56.25f, 0, 0xfc19191b);
-    text(page.title, 64, 6.8f, 3, PAPER, 33, true);
-    page.first = Math.max(page.index - 7, Math.min(page.first, page.index));
-    float y = 9;
-    for (int i = page.first; i < Math.min(page.first + 8, page.labels.size()); i++, y += 4.25f) {
-      if (i == page.index) row(63.7f, y, 33.3f, 4);
-      String label = page.labels.get(i);
-      int split = page.title.equals("Quick settings") ? label.indexOf('·') : -1;
-      if (split >= 0)
-        right(
-            label.substring(split + 1).trim(),
-            95.7f,
-            y + 2.55f,
-            1.45f,
-            i == page.index ? FOCUS : MUTED,
-            9);
-      text(
-          split < 0 ? label : label.substring(0, split).trim(),
-          65.1f,
-          y + 2.55f,
-          1.45f,
-          i == page.index ? FOCUS : PAPER,
-          split < 0 ? 30.8f : 21,
-          false);
-    }
-    if (page.title.equals("About QP-OS")) image(v.dashboard.logo, 64, 35, 16, 3, true);
-    if (page.note != null) lines(page.note, 64, y + 1.3f, 33, 1.25f, MUTED, 6, false);
-    c.restore();
   }
 
   private void library() {

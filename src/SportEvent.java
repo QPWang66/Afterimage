@@ -100,6 +100,8 @@ final class SportEvent {
   }
 
   boolean today(long now) {
+    // A Toronto civil day lasts at most 25 hours, including the autumn clock change.
+    if (start < now - 90000 || start > now + 90000) return false;
     return Instant.ofEpochSecond(start)
         .atZone(EAST)
         .toLocalDate()

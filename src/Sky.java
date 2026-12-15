@@ -171,11 +171,10 @@ final class Sky {
         : null;
   }
 
-  private static String time(long seconds, String pattern) {
-    return Instant.ofEpochSecond(seconds)
-        .atZone(EAST)
-        .format(DateTimeFormatter.ofPattern(pattern, Locale.US));
-  }
+  private static final DateTimeFormatter HOUR12 = DateTimeFormatter.ofPattern("h a", Locale.US);
+  private static final DateTimeFormatter HOUR24 = DateTimeFormatter.ofPattern("HH:mm", Locale.US);
+  private static final DateTimeFormatter DATE =
+      DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.US);
 
   private static String value(JSONObject obj, String field, String units) {
     return obj == null || obj.isNull(field) ? "" : Math.round(obj.optDouble(field)) + units;
@@ -191,9 +190,10 @@ final class Sky {
       times = values;
     }
     if (times == null || values == null) return Double.NaN;
-    String today = LocalDate.now(EAST).toString();
+    LocalDate today = LocalDate.now(EAST);
     for (int i = 0; i < times.length(); i++)
-      if (today.equals(time(times.optLong(i), "yyyy-MM-dd"))) return values.optDouble(i);
+      if (today.equals(Instant.ofEpochSecond(times.optLong(i)).atZone(EAST).toLocalDate()))
+        return values.optDouble(i);
     return Double.NaN;
   }
 
@@ -252,14 +252,7 @@ final class Sky {
         PAPER,
         19,
         true);
-    p.centered(
-        now.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.US)),
-        50,
-        48.3f,
-        1.73f,
-        PAPER,
-        46,
-        false);
+    p.centered(now.format(DATE), 50, 48.3f, 1.73f, PAPER, 46, false);
     return true;
   }
 
@@ -296,13 +289,7 @@ final class Sky {
     } else if (v.page.screen == SceneView.Screen.LIVE && v.dashboard.f.tab == 0) {
       p.text("Weather in " + v.city(), 6, 53.25f, 1.5f, MUTED, 40, false);
     }
-    p.right(
-        now.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.US)),
-        94.4f,
-        53.25f,
-        1.5f,
-        MUTED,
-        32);
+    p.right(now.format(DATE), 94.4f, 53.25f, 1.5f, MUTED, 32);
   }
 
   void weather(ScenePainter p, boolean detail, float x, float y, float w) {
@@ -353,7 +340,9 @@ final class Sky {
         p.text(
             t == start
                 ? "Now"
-                : time(t, v.home.prefs.getBoolean("clock12", false) ? "h a" : "HH:mm"),
+                : Instant.ofEpochSecond(t)
+                    .atZone(EAST)
+                    .format(v.home.prefs.getBoolean("clock12", false) ? HOUR12 : HOUR24),
             left,
             y + 9.45f,
             1.18f,

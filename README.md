@@ -1,26 +1,30 @@
-# Afterimage · QP-OS
+# QP-OS · Afterimage
 
-A native Android launcher for Fire TV. Six apps sit along the bottom of the screen. Leave the remote alone and the controls disappear into a full-screen gallery.
+A native Fire TV launcher that keeps the same film still in view while you check the weather, find a game or open an app. Put down the remote and the controls fade away.
 
-[![QP-OS Home over Great Exuma, photographed from the International Space Station](docs/previews/home.jpg)](docs/previews/afterimage.mp4)
+[![QP-OS on Fire TV with Blade Runner and the six-app dock](docs/previews/home.jpg)](docs/previews/afterimage.mp4)
 
-**[Watch the 36-second walkthrough](docs/previews/afterimage.mp4)** · [Install](#install) · [Remote guide](#using-the-remote) · [Today](docs/live.md) · [Personal library](docs/library.md)
+**[Watch the 40-second Fire TV walkthrough](docs/previews/afterimage.mp4)**  /  [Install](#install)  /  [Remote guide](#using-the-remote)  /  [Device measurements](docs/validation.md)
 
-The launcher runs on the TV. It discovers installed apps, keeps a local image library and fetches updates directly. A computer is needed for sideloading and optional batch imports. Twelve NASA photographs are available from the first launch, even offline.
+## From the first app, press Left
 
-## Around Home
+![Today showing a featured film, two Canadian releases, the local forecast, the next game and a museum selection](docs/previews/today.jpg)
 
-| Down to Apps | Left from the first app to Today |
-| --- | --- |
-| ![Apps grid with Apple TV focused](docs/previews/apps.jpg) | ![Today with film, weather, sports and daylight](docs/previews/today.jpg) |
-| Hold a direction to accelerate. Press Menu to move, pin, group, rename or hide an app. | Check the next six hours, browse Canadian releases and see the next game. |
+[Today](docs/live.md) opens on an overview. Select twice to see the [artwork full screen](docs/previews/artist.jpg). Move up to the forecast for hourly conditions and air quality, or down to [trace the sun’s path](docs/previews/daylight.png). Each film in Cinema Radar opens independently.
 
 | Cinema | Sports |
 | --- | --- |
-| ![A Canadian movie listing and streaming options](docs/previews/film.jpg) | ![A chronological schedule of followed teams](docs/previews/schedule.jpg) |
-| Keep a watchlist, check where a film is streaming and open its trailer when available. | Start at the next game. Go up for previous results or down for the season ahead. Hide scores until you choose to reveal one. |
+| ![Canadian theatrical listings beside the selected film poster](docs/previews/film.jpg) | ![Upcoming games with crests and start times](docs/previews/schedule.jpg) |
+| Compare Canadian release dates and streaming options. Save a film to the watchlist or open its trailer. | Follow multiple teams, filter by league and move between results and fixtures. Hide scores and reveal one game at a time. |
 
-The walkthrough and screenshots above use the Android Canvas renderer, NASA photography and sample listings. The film titles, services, games and weather illustrate the interface. The recording uses a simulated remote and clock.
+## From the dock, press Down
+
+| Apps | Quick settings |
+| --- | --- |
+| ![Installed Fire TV apps over the defocused Home image](docs/previews/apps.jpg) | ![Quick settings floating above Home](docs/previews/sidebar.jpg) |
+| Down lands on the same app or its folder. Hold Select to move, pin, rename or hide it. | Move right past All apps. Adjust Gallery timing, night mode or score visibility, or return to Fire TV Home. |
+
+The screenshots and silent video come from a physical Fire TV running QP-OS at 1920 × 1080. The TV supplies the app list and cached artwork. Listings, scores and forecasts reflect the connected services at capture time. The walkthrough uses scripted remote inputs.
 
 ## Install
 
@@ -58,30 +62,29 @@ The debug APK is written to `out/Afterimage.apk`. Keep `~/.android/afterimage-de
 
 Entering through All apps restores the last grid selection. Pins occupy the first dock slots. Other visible apps fill the remaining space. Sorting the grid preserves pins and hidden apps. Use **Settings → Apps → Hidden apps** to restore an app. Renaming and icon changes apply only in QP-OS.
 
-[Quick settings](docs/previews/sidebar.jpg) puts Gallery timing, night mode, score visibility, cleanup and the exit to Fire TV Home on one panel. Automatic night mode follows the selected city’s sunrise and sunset, with a 7 pm to 7 am fallback. The [full settings screen](docs/previews/settings.png) lives alongside Quick Boost in Apps.
+[Quick settings](docs/previews/sidebar.jpg) puts Gallery timing, night mode, score visibility, cleanup and the exit to Fire TV Home on one panel. Automatic night mode follows the selected city’s sunrise and sunset, with a 7 pm to 7 am fallback. Back from All settings restores the selected quick action. The [full settings screen](docs/previews/settings.png) lives alongside Quick Boost in Apps.
 
 ## A gallery between sessions
 
-Choose **Cinema**, **Art** or **NASA** under **Settings → Display & Gallery**. Only the selected source updates. Cinema targets 24 new HD backdrops a day from TMDB’s now playing, popular and top rated lists. Art and NASA each target 12 new images daily. Once three downloads are available, wallpaper playback shuffles downloaded images only. Browse retains imports and bundled images. Offline playback uses cached files. The TV keeps up to 24 unsaved Cinema downloads and 12 each for Art and NASA. Gallery preferences let you change the batch size per source, switch to weekly or manual updates, or play saved images only. Press Menu on a wallpaper to hide it. The TV keeps favorites and personal imports when clearing downloaded wallpapers.
+Choose [Cinema, Art or NASA](docs/previews/collections.jpg) under **Settings → Display & Gallery**. Only the selected source updates. Cinema targets 24 new HD backdrops a day from TMDB’s now playing, popular and top rated lists. Art and NASA each target 12 new images daily. Once three downloads are available, wallpaper playback shuffles downloaded images only. Browse retains imports and bundled images. Offline playback uses cached files. The TV keeps up to 24 unsaved Cinema downloads and 12 each for Art and NASA. Gallery preferences let you change the batch size per source, switch to weekly or manual updates, or play saved images only. Press Menu on a wallpaper to hide it. The TV keeps favorites and personal imports when clearing downloaded wallpapers.
 
 Auto Gallery starts after 30 or 60 seconds of inactivity, or can be disabled. The image interval is separate. QP-OS uses Android’s keep-screen-on flag while Gallery is visible. The TV’s global sleep settings stay unchanged.
 
-| View a work | Explore an artist |
-| --- | --- |
-| ![Summer Afternoon in the museum viewer](docs/previews/viewer.jpg) | ![Studies for The Allegories of Love](docs/previews/artist.jpg) |
+![Full-screen wallpaper on Fire TV](docs/previews/viewer.jpg)
 
-These earlier viewer studies show public-domain works from The Met, [Summer Afternoon](https://www.metmuseum.org/art/collection/search/10798) and [Studies for The Allegories of Love](https://www.metmuseum.org/art/collection/search/340432). See [film and artist lookup](docs/library.md#more-from-a-film-or-artist) for API setup and poster quality requirements.
+The APK includes twelve NASA photographs for offline use. Bring your own collection through the [library tools](docs/library.md) or [connect a personal TMDB account](docs/library.md#more-from-a-film-or-artist) for movie data.
 
 ## Implementation
 
 - [LauncherFocus](src/LauncherFocus.java) handles directional boundaries and key repeats. [LauncherView](src/LauncherView.java) draws a window of 15 tiles. A worker prepares dock icons, visible rows and one extra row. [FocusMotion](src/FocusMotion.java) redirects the highlight from its last drawn position.
 - [SceneView](src/SceneView.java) keeps page selection and Back history. [Pictures](src/Pictures.java) decodes to display size on a worker. It caches two full images and up to 6 MiB of thumbnails. The gallery preloads its next pick without recording a view.
+- [Frost](src/Frost.java) builds the blur and reading overlays from a 96 × 54 sample when the wallpaper changes. [GlassPanel](src/GlassPanel.java) adjusts its tint to the right side of the image. [Design notes](DESIGN.md) cover type, spacing and focus.
 - [Today](src/Dashboard.java) coordinates independent cinema, sports and weather updates. Credentials for the optional [sports service](server/README.md) stay on that service. A personal TMDB connection uses Android Keystore.
 - **System & privacy** includes reduced motion, clock format, local storage and an on-device settings backup. The backup excludes credentials, viewing history and photos. Research logging is off by default.
 
-### Reproduce the previews
+### Test locally
 
-Run the APK build first. JVM checks use the sqlite3 CLI. The rendering suite uses Maven and Robolectric. The optional video command adds FFmpeg with libx264.
+Run the APK build first. JVM checks use the sqlite3 CLI. The rendering suite uses Maven and Robolectric. The optional demo command generates a fixture-based development video with FFmpeg. Published media is captured separately on the TV.
 
 ```sh
 bash tests/run.sh

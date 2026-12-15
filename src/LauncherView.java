@@ -37,7 +37,7 @@ final class LauncherView extends View {
   private float unit;
   private String held;
   private int steps;
-  private long focusedAt, openedAt, pressedAt;
+  private long focusedAt, pressedAt;
   private float pressedFrom, compression;
   private final Runnable scroll =
       new Runnable() {
@@ -244,8 +244,6 @@ final class LauncherView extends View {
         }
     }
     if (wasGrid != focus.grid || focus.firstRow != oldRow) motion.reset();
-    if (!wasGrid && focus.grid && FocusMotion.enabled(this))
-      openedAt = android.os.SystemClock.uptimeMillis();
     if (wasGrid == focus.grid
         && (wasGrid ? previous == focus.index : oldDock == focus.dock)
         && key.startsWith("Arrow")) {
@@ -270,6 +268,12 @@ final class LauncherView extends View {
     return true;
   }
 
+  // Fade the individual tiles directly, without a full-resolution compositing buffer.
+  @Override
+  public boolean hasOverlappingRendering() {
+    return false;
+  }
+
   @Override
   protected void onDraw(Canvas canvas) {
     if (tiles.length == 0) return;
@@ -280,17 +284,10 @@ final class LauncherView extends View {
     }
     unit = getWidth() / 100f;
     if (focus.grid) {
-      canvas.drawColor(0xff151416);
-      long elapsed = android.os.SystemClock.uptimeMillis() - openedAt;
-      if (openedAt > 0 && elapsed < 175) {
-        float t = 1 - elapsed / 175f;
-        canvas.translate(0, 1.4f * unit * t * t * t);
-        postInvalidateOnAnimation();
-      }
       paint.setTypeface(ScenePainter.MEDIUM);
       paint.setTextSize(4.1f * unit);
       paint.setColor(0xfffaf5ee);
-      canvas.drawText("Apps", 6.1f * unit, 8.12f * unit, paint);
+      canvas.drawText("Apps", 5.6f * unit, 7.85f * unit, paint);
       if (movingFrom >= 0) {
         float x = 7.7f * unit + paint.measureText("Apps");
         paint.setTypeface(Typeface.DEFAULT);
@@ -302,7 +299,7 @@ final class LauncherView extends View {
       for (int i = 0;
           i < LauncherFocus.ROWS * LauncherFocus.COLUMNS && start + i < tiles.length;
           i++) {
-        float left = 6.9f + (i % LauncherFocus.COLUMNS) * 17.55f;
+        float left = 5.6f + (i % LauncherFocus.COLUMNS) * 18.2f;
         float top = 10.85f + (i / LauncherFocus.COLUMNS) * 13.8f;
         box.set(left * unit, top * unit, (left + 16) * unit, (top + 9) * unit);
         drawTile(canvas, tiles[start + i], start + i == focus.index);
@@ -316,7 +313,7 @@ final class LauncherView extends View {
         drawTile(canvas, all ? null : dock[i], i == focus.dock);
       }
     }
-    float pad = focus.grid ? .58f : .4f;
+    float pad = focus.grid ? .55f : .4f;
     ring.inset(-pad * unit, -pad * .78f * unit);
     RectF cursor = motion.follow(this, ring, held != null && steps > 1 ? 55 : 108);
     paint.setStyle(Paint.Style.STROKE);
@@ -325,6 +322,7 @@ final class LauncherView extends View {
     canvas.translate(edgeX * edgeOffset, edgeY * edgeOffset);
     canvas.drawRoundRect(cursor, 1.12f * unit, 1.12f * unit, paint);
     paint.setStyle(Paint.Style.FILL);
+    home.scene.painter.exitPanel(canvas);
   }
 
   private void drawTile(Canvas canvas, Tile tile, boolean selected) {
@@ -374,15 +372,21 @@ final class LauncherView extends View {
         canvas.drawText(initial, x - paint.measureText(initial) / 2, y + .75f * unit, paint);
       } else label(canvas, name, y + .4f * unit, 1.1f, false);
     }
-    if (!selected) {
+    if (selected) {
+      paint.setStyle(Paint.Style.STROKE);
+      paint.setStrokeWidth(.09f * unit);
+      paint.setColor(0x6afff7ea);
+      canvas.drawRoundRect(box, .85f * unit, .85f * unit, paint);
+      paint.setStyle(Paint.Style.FILL);
+    } else {
       paint.setColor(0x20000000);
       canvas.drawRoundRect(box, .85f * unit, .85f * unit, paint);
     }
     if (focus.grid) {
-      paint.setColor(selected ? 0xfffaf5ee : 0xffd2c9c1);
-      label(canvas, name, y + 6.2f * unit, 1.35f, selected);
+      paint.setColor(selected ? 0xfffaf5ee : 0xffe4e0db);
+      label(canvas, name, y + 6.35f * unit, 1.47f, selected);
     } else if (selected) {
-      label(canvas, name, 53 * unit, 1.22f, false);
+      label(canvas, name, 53 * unit, 1.35f, false);
     }
     if (selected) canvas.translate(-edgeX * edgeOffset, -edgeY * edgeOffset);
   }

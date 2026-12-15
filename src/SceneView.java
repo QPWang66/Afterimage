@@ -38,6 +38,10 @@ final class SceneView extends View {
       this.screen = screen;
     }
 
+    boolean quick() {
+      return screen == Screen.MENU && "Quick settings".equals(title);
+    }
+
     void add(String label, Runnable action) {
       labels.add(label);
       actions.add(action);
@@ -365,6 +369,7 @@ final class SceneView extends View {
 
   void refresh() {
     dashboard.sync(resumed && focused && !idle);
+    if (idle) dashboard.trim();
     home.launcher.setVisibility(!idle && page.screen == Screen.HOME ? VISIBLE : INVISIBLE);
     resetTimer();
     redraw();
@@ -402,6 +407,7 @@ final class SceneView extends View {
         .putString(lastKey(), wallpaper().id)
         .putStringSet(playedKey(), new HashSet<>(rotation.played))
         .apply();
+    if (page.screen == Screen.HOME && !home.launcher.focus.grid && !idle) painter.fadeDock();
     idle = true;
     heart = true;
     removeCallbacks(hideHeart);
@@ -463,7 +469,8 @@ final class SceneView extends View {
             || (page.screen == Screen.WALLPAPER && next.screen == Screen.HOME);
     if (!sameWallpaper && (next.screen != Screen.LIBRARY || page.screen != Screen.SETTINGS))
       pictures.cancel();
-    painter.changed(next.screen == Screen.MENU && page.screen != Screen.MENU);
+    if (next.quick()) panels.refreshQuick(next);
+    painter.transition(page, next);
     page = next;
 
     if (next.screen == Screen.SETTINGS) panels.refreshSection();
@@ -660,7 +667,7 @@ final class SceneView extends View {
       if (home.launcher.navigate(key, repeat)) {
         if (grid != f.grid) {
           history.end(null);
-          if (f.grid) pictures.cancel();
+          painter.apps(f.grid);
           redraw();
         }
         return;
@@ -808,7 +815,6 @@ final class SceneView extends View {
 
   @Override
   protected void onDraw(Canvas canvas) {
-    if (page.screen == Screen.HOME && !idle && home.launcher.focus.grid) return;
     painter.draw(canvas);
   }
 }

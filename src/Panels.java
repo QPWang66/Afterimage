@@ -146,13 +146,15 @@ final class Panels {
           view.goHome();
           home.fireHome();
         });
-    p.add(
-        "All settings",
-        () -> {
-          view.back();
-          settings();
-        });
+    p.add("All settings", this::settings);
     view.push(p);
+  }
+
+  void refreshQuick(Page page) {
+    page.labels.set(0, delayLabel());
+    page.labels.set(1, intervalLabel());
+    page.labels.set(2, nightLabel());
+    page.labels.set(3, view.dashboard.sports.scoreLabel());
   }
 
   private void displayControls(Page p) {

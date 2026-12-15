@@ -15,6 +15,25 @@ import org.robolectric.annotation.*;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class RenderTest {
   @Test
+  public void frostTracksWallpaper() {
+    Frost frost = new Frost();
+    Bitmap b = Bitmap.createBitmap(160, 90, Bitmap.Config.ARGB_8888);
+    b.eraseColor(Color.BLUE);
+    Bitmap first = frost.from(b);
+    assert first.getPixel(0, 0) == Color.BLUE;
+    int tint = Color.alpha(frost.tint);
+    assert frost.from(b) == first;
+    b.eraseColor(Color.WHITE);
+    assert frost.from(b).getPixel(95, 53) == Color.WHITE;
+    assert Color.alpha(frost.tint) > tint;
+    assert frost.from(null) == null;
+    int light = frost.today(b, true).getPixel(20, 18);
+    b.eraseColor(Color.BLACK);
+    assert Color.red(frost.today(b, true).getPixel(20, 18)) < Color.red(light);
+    assert frost.today(b, false) != frost.today(b, true);
+  }
+
+  @Test
   public void artworkCache() throws Exception {
     File root = new File(System.getProperty("preview.dir"), "test-cache");
     String bucket = java.util.UUID.randomUUID().toString();
@@ -244,6 +263,12 @@ public class RenderTest {
     v.key("ArrowRight", false);
     assert v.page.screen == SceneView.Screen.MENU && v.page.labels.size() == 8;
     capture(v, "quick");
+    for (int i = 0; i < 7; i++) v.key("ArrowDown", false);
+    v.key("Enter", false);
+    assert v.page.screen == SceneView.Screen.SETTINGS;
+    v.key("Escape", false);
+    assert v.page.quick() && v.page.index == 7;
+    for (int i = 0; i < 7; i++) v.key("ArrowUp", false);
     v.key("Enter", false);
     assert h.prefs.getInt("delay", -1) == 60;
     v.key("ArrowLeft", false);
@@ -258,6 +283,10 @@ public class RenderTest {
     ((Runnable) field(l, "scroll").get(l)).run();
     assert l.focus.index == 2 && !l.holding("ArrowRight");
     capture(l, "appGrid");
+    v.layout(0, 0, 1280, 720);
+    Bitmap frame = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888);
+    v.draw(new Canvas(frame));
+    assert Color.alpha(frame.getPixel(50, 50)) == 255;
     v.key("ArrowRight", false);
     Runnable scroll = (Runnable) field(l, "scroll").get(l);
     scroll.run();
@@ -414,6 +443,16 @@ public class RenderTest {
     v.page = new SceneView.Page(SceneView.Screen.LIVE);
     v.dashboard.visible = true;
     v.forecastCity = "Toronto";
+    Bitmap blank = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888);
+    v.layout(0, 0, 1280, 720);
+    for (int mask = 0; mask < 8; mask++) {
+      DashboardFocus f = v.dashboard.f;
+      f.configure((mask & 1) != 0, (mask & 2) != 0, (mask & 4) != 0);
+      f.reset();
+      v.draw(new Canvas(blank));
+      assert f.enabled(f.tab);
+      assert f.card == (f.art ? DashboardFocus.Card.ART : DashboardFocus.Card.SPOTLIGHT);
+    }
     v.updated = System.currentTimeMillis();
     v.forecast =
         new JSONObject(

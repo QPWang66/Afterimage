@@ -15,6 +15,8 @@ import java.util.concurrent.*;
 
 final class Cinema {
   private static final String[] NAMES = {"Now playing", "Coming soon", "Streaming", "Watchlist"};
+  private static final DateTimeFormatter DATE =
+      DateTimeFormatter.ofPattern("MMM d, uuuu", Locale.US);
   private static final DateTimeFormatter TIME =
       DateTimeFormatter.ofPattern("MMM d, HH:mm", Locale.US).withZone(CinemaFeed.ZONE);
   private final SceneView v;
@@ -341,10 +343,7 @@ final class Cinema {
           !m.change.isEmpty()
               || m.date == null
               || CinemaRules.distance(m.date, LocalDate.now(CinemaFeed.ZONE)) > 90;
-      String note =
-          streaming
-              ? m.note(true)
-              : m.date.format(DateTimeFormatter.ofPattern("MMM d, uuuu", Locale.US));
+      String note = streaming ? m.note(true) : m.date.format(DATE);
       p.text(note, left + offset, top + 6.88f, 1.48f, MUTED, width, false);
     }
   }

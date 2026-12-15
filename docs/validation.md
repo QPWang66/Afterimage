@@ -1,6 +1,30 @@
 # TV validation
 
-The native rendering tests use a simulated clock, local fixtures and Android Canvas at 1280 × 720 and 1920 × 1080. They exercise directional navigation, key repeat, interrupted focus animation, score privacy, cache eviction and preference restore. The walkthrough is encoded at 30 fps. Device refresh rate, input latency and memory use require a physical TV.
+## Fire TV capture on December 15, 2026
+
+QP-OS ran on an AFTDEC012E with Android 11 and a 1920 × 1080 UI at 60 Hz. The installed APK matched the locally signed debug build. The screenshots came from Android screencap. The silent walkthrough came from screenrecord on the same TV. Playback uses a 30 fps container. Static frames repeat, and the video cannot measure input latency.
+
+The local checks passed 13 JVM test groups, eight Android rendering tests, ten library tests and fourteen optional service tests. Rendering tests use offline fixtures at 1280 × 720 and 1920 × 1080. They cover all eight combinations of the three configurable Today sections, missing data, separate Radar selections, focus restoration, reduced motion and cache release. Fixture images stay out of the published previews.
+
+### Frame timing
+
+These are two consecutive passes with scripted Android key events, with recording disabled. Each cell reports the median and 90th percentile in milliseconds from Android gfxinfo. Timings include data updates and navigation back to Home.
+
+| Remote sequence | First pass | Repeat | Janky frames on repeat |
+| --- | ---: | ---: | ---: |
+| Apps and Back, three times | 8 / 18 | 6 / 7 | 0 of 106 |
+| Cross the dock, open Quick settings, move three rows, dismiss and reopen | 9 / 18 | 11 / 20 | 51 of 159 |
+| Today, Cinema, Sports, schedule and Back | 21 / 117 | 8 / 18 | 6 of 39 |
+
+First entry into Today is the slowest path. The first pass includes cold artwork and data loading. Quick settings also dropped frames under repeated input. These short runs do not establish a sustained refresh rate.
+
+### Memory and resilience
+
+Total PSS at Home immediately after each pass measured 110.5 MiB and 98.6 MiB. These are two samples. See the [24-hour sampling procedure](../tests/device/README.md) for comparing like-for-like periods.
+
+After an Android RUNNING_CRITICAL memory notification, the TV completed five navigation cycles with the same app process. The test sent 245 key events, including 100 image navigation inputs and 100 grid movements. The final frame showed Home with the original dock focus. End-of-cycle PSS ranged from 121.9 to 123.9 MiB, with a median of 123.2 MiB. This checks recovery from a notification and does not simulate an actual out-of-memory kill or capture every allocation peak.
+
+With Wi-Fi disabled on the TV, the app switched wallpapers, opened Apps and displayed cached weather, art, film listings and a fixture in Today. Wi-Fi was restored. A separate sleep/wake test returned to the launcher with the same PID. The tests did not exercise every external app or provider.
 
 ## Remote walkthrough
 

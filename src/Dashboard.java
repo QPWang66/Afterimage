@@ -340,22 +340,20 @@ final class Dashboard {
               && item.id.equals(featuredId)) featured = item;
     }
     featuredId = featured == null ? "" : featured.id;
-    p.rect(x, y, w, h, 1.25f, INSET);
+
     if (featured == null) {
       p.caption(f.cinema ? "Cinema" : "Today", x + 2.2f, y + 3.2f, 1.35f, MUTED);
       if (f.cinema && cinema.waitingForCover())
         p.text("Checking Canadian releases", x + 2.2f, y + h - 3.2f, 1.65f, PAPER, w - 4.4f, false);
       return;
     }
-    p.cover(featured.image, x, y, w, h, featured.id.equals("local"));
-    if (featured.image == null)
-      p.text(featured.eyebrow, x + 2, y + 3.3f, 1.36f, MUTED, w - 4, false);
-    if (featured.image != null) p.caption(featured.eyebrow, x + 2.2f, y + 3.2f, 1.16f, PAPER);
-    p.headline(featured.title, x + 2.1f, y + h - 6.8f, 3.7f, w - 4.2f);
-    p.text(featured.note, x + 2.2f, y + h - 3.05f, 1.48f, PAPER, w - 11, false);
+    if (!featured.id.equals("local")) p.feature(featured.image, y + h);
+    p.title(featured.title, x, y + h - 5.7f, 4.28f, w - 1);
+    String note = featured.eyebrow + (featured.note.isEmpty() ? "" : "    " + featured.note);
+    p.text(note, x + .15f, y + h - 2.02f, 1.48f, PAPER, w - 8, false);
     if (items.size() > 1) {
       int current = items.indexOf(featured);
-      p.right((current + 1) + " / " + items.size(), x + w - 2.2f, y + h - 3.05f, 1.24f, PAPER, 6);
+      p.right((current + 1) + " / " + items.size(), x + w - 1, y + h - 2.02f, 1.24f, PAPER, 6);
     }
   }
 
@@ -364,7 +362,7 @@ final class Dashboard {
   }
 
   void draw(ScenePainter p) {
-    p.rect(0, 0, 100, 56.25f, 0, WALL);
+    if (v.page.screen != Screen.LIVE) p.rect(0, 0, 100, 56.25f, 0, WALL);
     switch (v.page.screen) {
       case CINEMA:
         cinema.drawPage(p);
@@ -401,6 +399,7 @@ final class Dashboard {
       spotlight(p, 5.6f, 8.35f, 49.3f, h);
       frame(p, Card.SPOTLIGHT, 5.6f, 8.35f, 49.3f, h);
       if (f.cinema) {
+        p.rule(5.6f, 36.98f, 48.3f);
         cinema.summary(
             p,
             5.6f,
@@ -409,13 +408,14 @@ final class Dashboard {
             f.mode == Mode.CONTENT && f.card == Card.RADAR ? f.radarIndex : -1);
       }
       float weatherH = f.sports && f.art ? 14.05f : f.sports || f.art ? 17 : 40;
-      sky.weather(p, false, 57.4f, 8.35f, 37);
-      frame(p, Card.WEATHER, 57.4f, 8.35f, 37, weatherH);
+      float weatherY = !f.sports && !f.art ? 19 : 8.35f;
+      sky.weather(p, false, 57.4f, weatherY, 37);
+      frame(p, Card.WEATHER, 57.4f, weatherY, 37, Math.min(17, weatherH));
       float y = 8.35f + weatherH + 2.6f;
       if (f.sports) {
         float sh = f.art ? 10 : 49 - y;
         p.rule(58.2f, y - 1.3f, 36.2f);
-        sports.summary(p, 57.4f, y, 37, sh);
+        sports.summary(p, 57.4f, y + (sh - (f.art ? 10 : 17)) / 2, 37, sh);
         frame(p, Card.TEAMS, 57.4f, y, 37, sh);
         y += sh + 2.6f;
       }
@@ -424,9 +424,10 @@ final class Dashboard {
         if (v.gallery != null && !v.gallery.art.isEmpty()) {
           Gallery.Image work = v.gallery.art.get(0);
           float artHeight = 49 - y;
+          float textY = y + Math.max(0, (artHeight - 11) / 2);
           p.image(v.pictures.get(work, true), 82, y + .8f, 12, artHeight - 1.6f, true);
-          p.caption("Art of the day", 58.2f, y + 2.35f, 1.35f, MUTED);
-          float bottom = p.lines(work.title, 58.2f, y + 3.9f, 22.6f, 2.04f, PAPER, 2, true);
+          p.caption("Art of the day", 58.2f, textY + 2.35f, 1.35f, MUTED);
+          float bottom = p.lines(work.title, 58.2f, textY + 3.9f, 22.6f, 2.04f, PAPER, 2, true);
           p.text(work.artist, 58.2f, Math.min(48.5f, bottom + 2.1f), 1.4f, MUTED, 22.6f, false);
         } else {
           p.caption("Art of the day", 58.2f, y + 2.35f, 1.35f, MUTED);

@@ -11,6 +11,15 @@ final class Pictures {
   private final SceneView view;
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
   private final Set<String> pending = new HashSet<>();
+  // Match each GPU-only image with a tiny CPU-readable sample for the glass and grid.
+  private final Map<Bitmap, Bitmap> samples = new WeakHashMap<>();
+
+  Bitmap sample(Bitmap image) {
+    return image != null && image.getConfig() == Bitmap.Config.HARDWARE
+        ? samples.get(image)
+        : image;
+  }
+
   private final LruCache<String, Bitmap> full = new LruCache<>(2);
   private final LruCache<String, Bitmap> small =
       new LruCache<String, Bitmap>(6 << 20) {
@@ -34,26 +43,41 @@ final class Pictures {
     String key = (thumb ? "small:" : "full:") + file;
     if (!pending.add(key)) return null;
     int token = generation;
+    boolean upload = !thumb && view.isHardwareAccelerated();
     int width = Math.min(1920, view.getResources().getDisplayMetrics().widthPixels);
     worker.execute(
         () -> {
           if (generation != token) return;
-          Bitmap bmp =
+          Bitmap raw =
               image.bundled
                   ? bundled(file, thumb)
                   : decode(
                       new File(view.getContext().getFilesDir(), file).getPath(),
                       thumb ? width / 5 : width,
                       thumb || image.art || image.poster);
+          Bitmap tiny = null;
+          if (upload && raw != null && generation == token) {
+            tiny = Frost.sample(raw);
+            Bitmap gpu = raw.copy(Bitmap.Config.HARDWARE, false);
+            if (gpu != null) {
+              raw.recycle();
+              raw = gpu;
+            }
+          }
+          Bitmap bmp = raw, preview = tiny;
           view.post(
               () -> {
-                if (token != generation) return;
+                if (token != generation) {
+                  if (bmp != null) bmp.recycle();
+                  return;
+                }
                 if (bmp == null) {
                   if (!thumb && image == view.current())
                     view.home.notice("Image unavailable on this TV");
                   return;
                 }
                 pending.remove(key);
+                if (preview != null) samples.put(bmp, preview);
                 cache.put(file, bmp);
                 view.postInvalidateOnAnimation();
                 if (!thumb) view.ready(image);
@@ -78,7 +102,6 @@ final class Pictures {
       if (b.getWidth() > width)
         return scaled(
             b, width, Math.max(1, Math.round((float) b.getHeight() * width / b.getWidth())));
-      b.prepareToDraw();
       return b;
     } catch (java.io.IOException unavailable) {
       return null;
@@ -109,7 +132,6 @@ final class Pictures {
   private static Bitmap scaled(Bitmap raw, int targetWidth, int targetHeight) {
     Bitmap scaled = Bitmap.createScaledBitmap(raw, targetWidth, targetHeight, true);
     if (scaled != raw) raw.recycle();
-    scaled.prepareToDraw();
     return scaled;
   }
 
@@ -122,6 +144,7 @@ final class Pictures {
     cancel();
     small.evictAll();
     full.evictAll();
+    samples.clear();
   }
 
   void close() {
