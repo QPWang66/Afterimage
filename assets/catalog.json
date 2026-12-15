@@ -38,6 +38,7 @@
     "tv.emby.embyatv": "emby",
     "com.dazn": "dazn",
     "com.google.android.youtube.tvmusic": "youtubemusic",
+    "com.xiaohu.myolevod": "olevod",
     "com.mubi": "mubi",
     "bbc.iplayer.android": "iplayer"
   },
@@ -86,6 +87,7 @@
     "emby": "#191b21",
     "dazn": "#191b21",
     "youtubemusic": "#29171b",
+    "olevod": "#113D82",
     "mubi": "#191b21",
     "iplayer": "#191b21",
     "folder": "#424d42",
