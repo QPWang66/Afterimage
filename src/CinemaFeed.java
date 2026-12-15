@@ -26,8 +26,8 @@ final class CinemaFeed {
   private final int detail;
   private long retry = 300000;
   private String failure = "";
-  private static final Map<Integer, LocalDate> missing =
-      new java.util.concurrent.ConcurrentHashMap<>();
+  // Skip-until times: a removed film waits for tomorrow, a bad payload for an hour.
+  private static final Map<Integer, Long> missing = new java.util.concurrent.ConcurrentHashMap<>();
 
   static final class Snapshot {
     final Map<Integer, CinemaMovie> films;
@@ -210,15 +210,16 @@ final class CinemaFeed {
         }
       }
     }
-    if ((previous != null && fresh(previous.updated)) || today.equals(missing.get(id))) return false;
+    long now = System.currentTimeMillis();
+    if ((previous != null && fresh(previous.updated)) || now < missing.getOrDefault(id, 0L))
+      return false;
     String base = "movie/" + id;
     JSONObject info;
     try {
       try {
         info = json(base + "?append_to_response=release_dates,watch/providers,videos");
       } catch (FileNotFoundException removed) {
-        missing.values().removeIf(day -> !day.equals(today));
-        missing.put(id, today);
+        skip(id, today.plusDays(1).atStartOfDay(ZONE).toInstant().toEpochMilli());
         return false;
       }
       for (String part : new String[] {"release_dates", "watch/providers", "videos"}) {
@@ -231,10 +232,17 @@ final class CinemaFeed {
       movies.put(id, movie);
       return true;
     } catch (JSONException | FileNotFoundException invalid) {
-      // A temporary bad payload or unavailable subresource does not remove the movie.
+      // Keep the stored copy and retry within the hour, without reloading Cinema every 5 minutes.
+      skip(id, now + 3600000);
       failure = "Some movies unavailable";
       return false;
     }
+  }
+
+  private static void skip(int id, long until) {
+    long now = System.currentTimeMillis();
+    missing.values().removeIf(time -> time <= now);
+    missing.put(id, until);
   }
 
   private JSONArray list(String path) throws Exception {

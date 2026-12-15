@@ -22,7 +22,6 @@ local.properties
 # Local collections and exports
 /.art/
 *.jsonl
-*.jsonl.partial
 *.db
 *.db-*
 *.sqlite*

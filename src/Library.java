@@ -90,6 +90,7 @@ public final class Library {
         while (c.moveToNext()) {
           String name = c.getString(1);
           if (personal.contains(name)
+              || name.equals(relatedOrigin) // a poster lookup keeps its own starting image
               || !name.matches("([0-9]+-[a-f0-9]+|iss[0-9]{3}e[0-9]{5,9})[.]jpg")) continue;
           File file = new File(home.getFilesDir(), name);
           if (file.isFile() && remaining > 0 && file.length() <= bytes) {
