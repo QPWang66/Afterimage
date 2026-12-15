@@ -317,6 +317,9 @@ public class RenderTest {
     db.execSQL("INSERT INTO favorites VALUES('p14',123)");
     java.nio.file.Files.write(new File(dir, "movies.json").toPath(),
         "[['Imported','','','','15-abc.jpg']]".getBytes("UTF-8"));
+    // The oldest poster is still on screen while its related results load.
+    library.trimRelated("1-abc.jpg");
+    assert new File(dir, "1-abc.jpg").exists();
     library.trimRelated("15-abc.jpg");
     assert !new File(dir, "1-abc.jpg").exists();
     assert new File(dir, "2-abc.jpg").exists();

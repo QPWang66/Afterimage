@@ -46,7 +46,7 @@ adb devices
 
 ### 2. Build and launch
 
-In the same terminal, clone the repository with an account that has access. If you already have the source, run the last two commands from the project root.
+Clone the repository in the same terminal. If you already have the source, run the last two commands from the project root.
 
 ```sh
 git clone https://github.com/QPWang66/Afterimage.git
@@ -55,9 +55,23 @@ bash build.sh
 bash install.sh
 ```
 
-The installer updates `ca.qp.afterimage` and opens **QP-OS**. You should see the wallpaper and app dock. Press Down to see installed apps. Installation alone leaves the physical Home button assigned to Amazon.
+The installer updates `ca.qp.afterimage`, requests ahead-of-time compilation and opens **QP-OS**. Press Down from the dock to check your installed apps. The physical Home button still opens Amazon Home until you [set up redirection](#use-the-home-button).
 
-The build uses Android SDK Platform 35 and Build Tools 35.0.0. Set `ANDROID_HOME` to your SDK directory. The script can install missing components using `sdkmanager` and, on macOS, obtain the command-line tools through Homebrew. It verifies the AndroidSVG and ZXing downloads. Keep `~/.android/afterimage-debug.jks` private and reuse it for updates. The output is a release build in `out/Afterimage.apk`, signed with that local key. `bash build.sh debug` writes `out/Afterimage-debug.apk`, which `bash install.sh debug` installs. Only the debug build lets `sync.py`, `art.py --sync`, `export.py` and `research.py` reach the app's files. Both builds share the key, so either one updates the other in place and keeps your settings. For byte-identical rebuilds, use the same commit, build mode, toolchain and signing key. A differently signed APK cannot update it in place.
+**Keep your signing key.** Both builds use `~/.android/afterimage-debug.jks`. Keep it private and reuse it for updates so your settings and library carry over. An APK signed with a different key cannot update the installed app in place.
+
+<details>
+<summary>Build variants and Android SDK requirements</summary>
+
+| Use | Build and install | Output |
+| --- | --- | --- |
+| Daily use | `bash build.sh && bash install.sh` | `out/Afterimage.apk` |
+| Local import and export over ADB | `bash build.sh debug && bash install.sh debug` | `out/Afterimage-debug.apk` |
+
+The default release build disables app debugging. Use the debug build when [library tools](docs/library.md#personal-film-library) need access to private files through `run-as`. Return to the release build after transferring your collection.
+
+The build uses Android SDK Platform 35 and Build Tools 35.0.0. Set `ANDROID_HOME` to your SDK directory. The script can install missing components using `sdkmanager` and, on macOS, obtain the command-line tools through Homebrew. It verifies the AndroidSVG and ZXing downloads. For byte-identical rebuilds, use the same commit, build mode, toolchain and signing key.
+
+</details>
 
 ## Use the Home button
 
@@ -126,7 +140,9 @@ Entering through All apps restores the last grid selection. Pins occupy the firs
 
 ## A gallery between sessions
 
-Choose [Cinema, Art or NASA](docs/previews/collections.jpg) under **Settings → Display & Gallery**. Only the selected source updates. Cinema targets 24 new HD backdrops a day from TMDB’s now playing, popular and top rated lists. Art and NASA each target 12 new images daily. Once three downloads are available, wallpaper playback shuffles downloaded images only. Browse retains imports and bundled images. Offline playback uses cached files. The TV keeps up to 24 unsaved Cinema downloads and 12 each for Art and NASA. Related caches keep up to 12 unsaved posters (64 MiB) and 12 unsaved museum images (32 MiB), excluding personal imports. Daily refresh dates follow Toronto time. Gallery preferences let you change the batch size per source, switch to weekly or manual updates, or play saved images only. Press Menu on a wallpaper to hide it. The TV keeps favorites and personal imports when clearing downloaded wallpapers.
+Choose [Cinema, Art or NASA](docs/previews/collections.jpg) under **Settings → Display & Gallery → Wallpaper source**. Only the selected source updates. After three downloads, the slideshow shuffles downloaded images. Browse still includes imports and bundled images.
+
+**Gallery preferences** controls batch size, daily or weekly updates, manual refresh and saved-only playback. Press Menu on a wallpaper to hide it. Clearing downloads preserves favorites and personal imports. See [download limits and offline behavior](docs/library.md#one-source-at-a-time).
 
 Auto Gallery starts after 30 or 60 seconds of inactivity, or can be disabled. The image interval is separate. QP-OS uses Android’s keep-screen-on flag while Gallery is visible. The TV’s global sleep settings stay unchanged.
 
@@ -136,19 +152,19 @@ The APK includes twelve NASA photographs for offline use. Bring your own collect
 
 ## Implementation
 
-- [LauncherFocus](src/LauncherFocus.java) handles directional boundaries and key repeats. [LauncherView](src/LauncherView.java) draws a window of 15 tiles. A worker prepares dock icons, visible rows and one extra row. [FocusMotion](src/FocusMotion.java) redirects the highlight from its last drawn position.
-- [SceneView](src/SceneView.java) keeps page selection and Back history. [Pictures](src/Pictures.java) decodes to display size on a worker. It caches two full images and up to 6 MiB of thumbnails. The gallery preloads its next pick without recording a view.
+- [LauncherFocus](src/LauncherFocus.java) handles directional boundaries and key repeats. [LauncherView](src/LauncherView.java) draws a window of 15 tiles. A worker prepares dock icons and the visible rows. [FocusMotion](src/FocusMotion.java) redirects the highlight from its last drawn position.
+- [SceneView](src/SceneView.java) keeps page selection and Back history. [Pictures](src/Pictures.java) decodes to display size on a worker. It caches up to two full images and 6 MiB of thumbnails. The gallery preloads its next pick without recording a view.
 - [Frost](src/Frost.java) builds the blur and reading overlays from a 96 × 54 sample when the wallpaper changes. [GlassPanel](src/GlassPanel.java) adjusts its tint to the right side of the image. [Design notes](DESIGN.md) cover type, spacing and focus.
 - [Today](src/Dashboard.java) coordinates independent cinema, sports and weather updates. Credentials for the optional [sports service](server/README.md) stay on that service. A personal TMDB connection uses Android Keystore.
 - **System & privacy** includes reduced motion, clock format, and an on-device settings backup. Open **Storage & backup** to check Cinema, Art and NASA wallpaper sizes, Cinema previews and free space on the TV. The backup excludes credentials, viewing history and photos. Research logging is off by default.
 
-### Overnight on Fire TV
+### Tested on Fire TV
 
-On the earlier build, across [7 hours and 16 minutes of sampling](docs/validation.md#overnight-sampling), all 89 observations showed the same foreground process. Median memory use was 120.3 MiB PSS. The highest sample was 146.2 MiB.
+The [release build check](docs/validation.md#release-build-check) covers startup, returning to the selected app, Today, Cinema, Sports and Gallery. The [seven-hour memory sample](docs/validation.md#overnight-sampling) was recorded on an earlier debug build.
 
 ### Test locally
 
-Run the APK build first. JVM checks use the sqlite3 CLI. The rendering suite uses Maven and Robolectric. The optional demo command generates a fixture-based development video with FFmpeg. Published media is captured separately on the TV.
+The JVM runner downloads its build dependencies and uses the sqlite3 CLI. The rendering suite uses Maven and Robolectric. The optional demo command generates a fixture-based development video with FFmpeg. Published media is captured separately on the TV.
 
 ```sh
 bash tests/run.sh

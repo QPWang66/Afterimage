@@ -1,12 +1,27 @@
 # TV validation
 
-## Fire TV capture on December 15, 2026
+## Release build check
+
+On December 15, 2026, the Fire TV reported `status=speed` after installing the release APK from `deb0762`. Its SHA-256 matched the local build. Rebuilding the same source in UTC and Toronto time produced identical release APKs with the same signing key and toolchain.
+
+Local checks passed 13 JVM test groups, 14 Android rendering tests, 13 Python library tests and 16 optional service tests. The rendering suite uses offline fixtures at 1280 × 720 and 1920 × 1080. It covers Today module combinations, missing data, focus restoration, image sizing and cache eviction.
+
+The following measurements came from a separate run on release commit `7eb8db4` on the same TV. Apps returned to the selected Prime Video tile. Cinema and Sports displayed listings, and Gallery responded to forward and reverse navigation.
+
+| Check | Observation |
+| --- | --- |
+| Cold launch after installation | 649 ms |
+| Home shortly after launch | 70.0 MiB total PSS, including 42.3 MiB graphics |
+| First navigation into Today | 69 ms P90, 12 of 18 frames marked janky |
+| Repeat navigation into Today | 12 ms P90, 0 of 18 frames marked janky |
+
+These short samples show a slower first entry. The first navigation also included one extra dock movement. Neither pass establishes sustained performance.
+
+## Earlier debug build and media capture
 
 QP-OS ran on an AFTDEC012E with Android 11 and a 1920 × 1080 UI at 60 Hz. The installed APK matched the locally signed debug build. The screenshots came from Android screencap. The silent walkthrough came from screenrecord on the same TV. The 24.5-second walkthrough captures the 1080p UI at 1280 × 720. The 60 fps export holds frames between updates and preserves real-time playback without motion interpolation. It ends before a final extra keypress.
 
 With the same scripted navigation, the 1080p recording had 31 frame intervals between 26 and 100 ms. The 720p recording had 13. These counts include the entire source takes. Artwork differed between runs. Capture intervals reflect both the app and recorder, and cannot establish sustained rendering performance or input latency.
-
-The local checks passed 13 JVM test groups, eight Android rendering tests, ten library tests and fourteen optional service tests. Rendering tests use offline fixtures at 1280 × 720 and 1920 × 1080. They cover all eight combinations of the three configurable Today sections, missing data, separate Radar selections, focus restoration, reduced motion and cache release. Fixture images stay out of the published previews.
 
 ### Frame timing
 
@@ -36,7 +51,7 @@ The first **7 h 16 min 9 s** yielded 89 samples. All showed the same process in 
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Median PSS (MiB) | 119.6 | 128.0 | 127.9 | 118.9 | 119.5 | 113.5 | 130.0 |
 
-The hourly medians fluctuated without a steady climb. This interim observation cannot rule out a slower leak or short peaks between samples. The 24-hour run was still in progress at publication.
+The hourly medians fluctuated without a steady climb. This interim observation cannot rule out a slower leak or short peaks between samples. Later samples span app updates and cannot be attributed to one build.
 
 ## Gallery and memory update
 
@@ -44,7 +59,7 @@ The overnight table above covers the earlier build. The updated APK passed 13 JV
 
 The previous full-screen transition used a 12 MiB render target that no longer appeared in the graphics report. A Gallery spot check measured 52.7 MiB graphics and 95.8 MiB total PSS after the update, compared with 65.7 MiB and 103.9 MiB in an earlier check. Artwork and cache state varied. These snapshots cannot establish sustained savings.
 
-A separate 24-hour run started on December 15 at 10:34 EST with the updated APK. Its first two samples measured 94.0 and 93.3 MiB PSS. Samples at 311 and 612 seconds coincided with walkthrough testing. Fire OS reported a low-memory eviction of the cached launcher at 10:41:51 during standby. The launcher recovered with a new process after wake. Evaluate this as mixed use, separating recording, standby and background activity from idle Gallery samples. See the [system screensaver checks](fire-tv.md#system-screensaver) for playback behavior. Live Wi-Fi loss and recovery remain unverified.
+A separate mixed-use run started on December 15 at 10:34 EST with the updated APK. Its first two samples measured 94.0 and 93.3 MiB PSS. Samples at 311 and 612 seconds coincided with walkthrough testing. Fire OS reported a low-memory eviction of the cached launcher at 10:41:51 during standby. The launcher recovered with a new process after wake. Evaluate this as mixed use, separating recording, standby and background activity from idle Gallery samples. See the [system screensaver checks](fire-tv.md#system-screensaver) for playback behavior. Live Wi-Fi loss and recovery remain unverified.
 
 ## Remote walkthrough
 
