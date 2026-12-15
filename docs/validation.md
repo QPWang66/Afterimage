@@ -26,6 +26,16 @@ After an Android RUNNING_CRITICAL memory notification, the TV completed five nav
 
 With Wi-Fi disabled on the TV, the app switched wallpapers, opened Apps and displayed cached weather, art, film listings and a fixture in Today. Wi-Fi was restored. A separate sleep/wake test returned to the launcher with the same PID. The tests did not exercise every external app or provider.
 
+### Overnight sampling
+
+The first **7 h 16 min 9 s** yielded 89 samples. All showed the same process in the foreground with the TV awake. The largest gap was 301 seconds. Total PSS had a median of **120.3 MiB** and a sampled peak of **146.2 MiB**.
+
+| Full hour | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Median PSS (MiB) | 119.6 | 128.0 | 127.9 | 118.9 | 119.5 | 113.5 | 130.0 |
+
+The hourly medians fluctuated without a steady climb. This interim observation cannot rule out a slower leak or short peaks between samples. The 24-hour run was still in progress at publication.
+
 ## Remote walkthrough
 
 1. Start offline. Open Apps before the artwork loads. Hold Down, release, then reverse direction. Focus should stop on release, stay within the grid and avoid wrapping at edges.

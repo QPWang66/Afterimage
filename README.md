@@ -138,6 +138,10 @@ The APK includes twelve NASA photographs for offline use. Bring your own collect
 - [Today](src/Dashboard.java) coordinates independent cinema, sports and weather updates. Credentials for the optional [sports service](server/README.md) stay on that service. A personal TMDB connection uses Android Keystore.
 - **System & privacy** includes reduced motion, clock format, local storage and an on-device settings backup. The backup excludes credentials, viewing history and photos. Research logging is off by default.
 
+### Overnight on Fire TV
+
+Across [7 hours and 16 minutes of sampling](docs/validation.md#overnight-sampling), all 89 observations showed the same foreground process. Median memory use was 120.3 MiB PSS. The highest sample was 146.2 MiB.
+
 ### Test locally
 
 Run the APK build first. JVM checks use the sqlite3 CLI. The rendering suite uses Maven and Robolectric. The optional demo command generates a fixture-based development video with FFmpeg. Published media is captured separately on the TV.
