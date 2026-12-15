@@ -8,6 +8,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.media.AudioManager;
+import android.net.*;
 import android.os.Bundle;
 import android.view.*;
 import android.widget.FrameLayout;
@@ -92,7 +93,13 @@ public class Home extends Activity {
       Bitmap tile = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888);
       Canvas canvas = new Canvas(tile);
       if (banner) image.setBounds(0, 0, 320, 180);
-      else image.setBounds(92, 22, 228, 158);
+      else {
+        float aspect =
+            Math.max(1, image.getIntrinsicWidth()) / (float) Math.max(1, image.getIntrinsicHeight());
+        int halfWidth = Math.min(106, Math.max(1, Math.round(60 * aspect)));
+        int halfHeight = Math.min(60, Math.max(1, Math.round(106 / aspect)));
+        image.setBounds(160 - halfWidth, 90 - halfHeight, 160 + halfWidth, 90 + halfHeight);
+      }
       image.draw(canvas);
       return tile;
     } catch (PackageManager.NameNotFoundException e) {
@@ -235,13 +242,39 @@ public class Home extends Activity {
     Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
   }
 
+  private boolean disconnected;
+
+  boolean offline() {
+    return disconnected;
+  }
+
+  private final ConnectivityManager.NetworkCallback network =
+      new ConnectivityManager.NetworkCallback() {
+        @Override
+        public void onLost(Network lost) {
+          disconnected = true;
+        }
+
+        @Override
+        public void onCapabilitiesChanged(Network net, NetworkCapabilities caps) {
+          if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+            disconnected = true;
+          } else if (disconnected) {
+            disconnected = false;
+            scene.reconnected();
+          }
+        }
+      };
+
+  private final Runnable rescan = () -> catalog.refresh();
   private final BroadcastReceiver packageChanges =
       new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
           if (Intent.ACTION_PACKAGE_REMOVED.equals(intent.getAction())
               && intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return;
-          catalog.refresh();
+          scene.removeCallbacks(rescan);
+          scene.postDelayed(rescan, 250);
         }
       };
 
@@ -263,8 +296,11 @@ public class Home extends Activity {
     changes.addAction(Intent.ACTION_PACKAGE_CHANGED);
     changes.addDataScheme("package");
     registerReceiver(packageChanges, changes);
-    catalog.refresh();
     scene.load(true);
+    catalog.refresh();
+    ConnectivityManager manager = getSystemService(ConnectivityManager.class);
+    disconnected = manager.getActiveNetwork() == null;
+    manager.registerDefaultNetworkCallback(network, new android.os.Handler(getMainLooper()));
     LegacySettings.importOnce(this);
   }
 
@@ -312,8 +348,19 @@ public class Home extends Activity {
     launcher.stopScroll();
     launcher.press(false);
     scene.removeCallbacks(retryFireHome);
+    SharedPreferences.Editor state = prefs.edit();
+    launcher.remember(state);
+    if (scene.wallpaper() != null) state.putString("resumeWallpaper", scene.wallpaper().id);
+    state.apply();
     scene.pause();
     super.onPause();
+  }
+
+  @Override
+  protected void onStop() {
+    super.onStop();
+    scene.trim();
+    launcher.release();
   }
 
   @Override
@@ -346,6 +393,8 @@ public class Home extends Activity {
 
   @Override
   protected void onDestroy() {
+    getSystemService(ConnectivityManager.class).unregisterNetworkCallback(network);
+    scene.removeCallbacks(rescan);
     unregisterReceiver(packageChanges);
     scene.removeCallbacks(holdSelect);
     launcher.destroy();

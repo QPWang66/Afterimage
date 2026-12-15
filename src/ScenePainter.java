@@ -24,6 +24,8 @@ final class ScenePainter {
   private Image displayed;
   private final FocusMotion outline = new FocusMotion(), highlight = new FocusMotion();
   private long panelStart, appsStart, dockStart;
+  private float panelFrom, appsFrom, contrastAlpha = 1;
+  private boolean enteringApps;
   private android.widget.ImageView reveal;
   private int rowColumn;
   private Page closing;
@@ -46,14 +48,19 @@ final class ScenePainter {
     frame.outgoing = null;
     closing = null;
     glass.reset();
+    panelFrom = 0;
     panelStart = openingPanel ? start() : 0;
     dockStart = appsStart = 0;
     finishReveal();
   }
 
   void transition(Page old, Page next) {
+    float visible = closing != null ? panelFrom * (1 - progress(panelStart))
+        : old.quick() ? panelFrom + (1 - panelFrom) * progress(panelStart) : 0;
     changed(next.screen == Screen.MENU && old.screen != Screen.MENU);
+    if (next.quick()) panelFrom = visible;
     if (old.quick() && next.screen == Screen.HOME) {
+      panelFrom = visible;
       panelStart = start();
       if (panelStart != 0) closing = old;
     }
@@ -93,15 +100,23 @@ final class ScenePainter {
 
   void apps(boolean opening) {
     closing = null;
+    appsFrom = appsStart == 0 ? (opening ? 0 : 1) : appsAmount();
+    enteringApps = opening;
     appsStart = start();
     enterDock(opening);
   }
 
+  private float appsAmount() {
+    float t = progress(appsStart);
+    return appsFrom + ((enteringApps ? 1 : 0) - appsFrom) * t;
+  }
+
   private void enterDock(boolean grid) {
     LauncherView dock = v.home.launcher;
+    float visible = dock.getAlpha();
     dock.animate().cancel();
     boolean animate = FocusMotion.enabled(v);
-    dock.setAlpha(animate ? 0 : 1);
+    dock.setAlpha(animate ? (visible < 1 ? visible : 0) : 1);
     dock.setTranslationY(animate ? v.getWidth() * (grid ? .018f : .008f) : 0);
     if (animate)
       dock.animate()
@@ -120,13 +135,6 @@ final class ScenePainter {
     return 1 - (1 - t) * (1 - t) * (1 - t);
   }
 
-  private void wash(Shader shader) {
-    p.setShader(shader);
-    p.setAlpha(255);
-    c.drawPaint(p);
-    p.setShader(null);
-  }
-
   void todayBackground() {
     background(v.wallpaper());
     boolean overview = v.page.screen == Screen.LIVE && v.dashboard.f.tab == 0;
@@ -135,6 +143,7 @@ final class ScenePainter {
 
   private void appsBackground(float t) {
     Bitmap blur = frost.grid(v.pictures.sample(frame.current));
+    if (blur == null) return;
     float zoom = 1.65f * t;
     image(
         blur,
@@ -143,7 +152,8 @@ final class ScenePainter {
         100 + 2 * zoom,
         56.25f + 1.125f * zoom,
         false,
-        Math.round(244 * t));
+        Math.round(255 * t));
+    if (v.night()) c.drawColor(Color.argb(Math.round(49 * t), 13, 8, 4));
   }
 
   void daylight(Daylight daylight, float position) {
@@ -240,7 +250,7 @@ final class ScenePainter {
       u = width;
       feather = null;
       contrast =
-          new LinearGradient(0, 0, width * 68, 0, 0x7706080b, 0x0006080b, Shader.TileMode.CLAMP);
+          new LinearGradient(0, 0, width * 78, 0, 0xb506080b, 0x0006080b, Shader.TileMode.CLAMP);
       shade =
           new LinearGradient(
               0,
@@ -259,13 +269,11 @@ final class ScenePainter {
     } else
       switch (page.screen) {
         case HOME:
-          background(v.wallpaper());
-          if (v.home.launcher.focus.grid) appsBackground(progress(appsStart));
-          else {
-            float t = progress(appsStart);
-            if (t < 1) appsBackground(1 - t);
-            home();
-          }
+          boolean grid = v.home.launcher.focus.grid;
+          float amount = appsStart == 0 ? (grid ? 1 : 0) : appsAmount();
+          background(v.wallpaper(), amount == 1);
+          if (amount > 0) appsBackground(amount);
+          if (!grid) home();
           break;
         case LIBRARY:
         case SAVED:
@@ -297,7 +305,7 @@ final class ScenePainter {
               background(v.wallpaper());
             else todayBackground();
           }
-          panel(page, progress(panelStart));
+          panel(page, panelFrom + (1 - panelFrom) * progress(panelStart));
           break;
         case LIVE:
         case SPORTS:
@@ -311,10 +319,10 @@ final class ScenePainter {
       }
     float dock = progress(dockStart);
     if (dock < 1 && (v.idle || page.screen == Screen.WALLPAPER)) {
-      c.saveLayerAlpha(0, 0, v.getWidth(), v.getHeight(), Math.round(255 * (1 - dock)));
+      opacity = 1 - dock;
       home();
-      v.home.launcher.draw(c);
-      c.restore();
+      v.home.launcher.fadeDock(c, opacity);
+      opacity = 1;
     }
     c = null;
   }
@@ -336,12 +344,16 @@ final class ScenePainter {
     RectF bounds = highlight.follow(v, r, 95);
     p.setColor(0x42fff1da);
     c.drawRoundRect(bounds, .55f * u, .55f * u, p);
-    rect(x, y + .72f, .24f, h - 1.44f, .12f, FOCUS);
+    rect(bounds.left / u, bounds.top / u + .72f, .24f, bounds.height() / u - 1.44f, .12f, FOCUS);
+  }
+
+  float tabWidth(String label, float size) {
+    font(size, PAPER, false);
+    return p.measureText(label) / u;
   }
 
   float tab(String label, float x, float baseline, float size, boolean active, boolean focused) {
-    font(size, PAPER, false);
-    float width = p.measureText(label) / u;
+    float width = tabWidth(label, size);
     if (focused) rect(x - 1.15f, baseline - size * 1.44f, width + 2.3f, size * 2.2f, 2f, FOCUS);
     else if (active) rect(x, baseline + 1, width, .19f, .09f, FOCUS);
     text(label, x, baseline, size, focused ? WALL : active ? FOCUS : MUTED, width + .25f, false);
@@ -372,7 +384,7 @@ final class ScenePainter {
     c.translate(x * u, y * u);
     c.scale(w / 100, h / 56.25f);
     p.setShader(shade);
-    p.setAlpha(255);
+    p.setAlpha(Math.round(255 * opacity));
     c.drawRect(0, 0, 100 * u, 56.25f * u, p);
     p.setShader(null);
     c.restore();
@@ -455,22 +467,45 @@ final class ScenePainter {
   }
 
   private void background(Image im) {
+    background(im, false);
+  }
+
+  private void background(Image im, boolean covered) {
     Bitmap b = v.pictures.get(im, false);
     if (b != null) {
+      if (b != frame.current || displayed != im) {
+        contrastAlpha = titleContrast(v.pictures.sample(b));
+        if (im == v.current()) v.pictures.keepCurrent(im);
+      }
       displayed = im;
       frame.show(b, im.art, v.idle && b != frame.current && FocusMotion.enabled(v));
     }
     if (!v.idle) frame.outgoing = null;
-    frame.draw(c, v, v.night());
+    if (!covered || v.pictures.sample(frame.current) == null) frame.draw(c, v, v.night());
+  }
+
+  // Sample the title area once per wallpaper, keeping dark images open.
+  static float titleContrast(Bitmap sample) {
+    if (sample == null) return 1;
+    int light = 0;
+    for (int y = 24; y < 38; y += 2)
+      for (int x = 6; x < 54; x += 3) {
+        int rgb = sample.getPixel(x * sample.getWidth() / 96, y * sample.getHeight() / 54);
+        light += Color.red(rgb) + 2 * Color.green(rgb) + Color.blue(rgb);
+      }
+    return .58f + .42f * Math.min(1, light / (112f * 4 * 165));
   }
 
   private void home() {
-    wash(contrast);
+    p.setShader(contrast);
+    p.setAlpha(Math.round(255 * opacity * contrastAlpha));
+    c.drawPaint(p);
     p.setShader(shade);
-    p.setAlpha(255);
+    p.setAlpha(Math.round(255 * opacity));
     c.drawRect(0, 0, 100 * u, 56.25f * u, p);
     p.setShader(null);
     p.setColor(Color.WHITE);
+    p.setAlpha(Math.round(255 * opacity));
     p.setStyle(Paint.Style.STROKE);
     p.setStrokeWidth(.13f * u);
     c.drawCircle(6.65f * u, 4.93f * u, .95f * u, p);
@@ -550,7 +585,10 @@ final class ScenePainter {
     if (im.art) {
       c.drawColor(0xff201e1c);
       Bitmap b = v.pictures.get(im, false);
-      if (b != null) frame.current = b;
+      if (b != null && b != frame.current) {
+        frame.current = b;
+        v.pictures.keepCurrent(im);
+      }
       if (v.page.quiet) {
         image(frame.current, 0, 0, 100, 56.25f, true);
         if (v.page.more || v.loadingSince != 0) heart(im);
@@ -572,7 +610,10 @@ final class ScenePainter {
     } else if (v.page.screen == Screen.MORE || im.poster) {
       c.drawColor(0xff201e1c);
       Bitmap b = v.pictures.get(im, false);
-      if (b != null) frame.current = b;
+      if (b != null && b != frame.current) {
+        frame.current = b;
+        v.pictures.keepCurrent(im);
+      }
       image(frame.current, 0, 0, 100, 56.25f, true);
     } else {
       background(im);
@@ -584,6 +625,10 @@ final class ScenePainter {
     }
     heart(im);
   }
+
+  private static final String[] STORAGE = {
+    "Local wallpapers", "Cinema", "Art", "NASA", "Cinema previews", "Free on TV"
+  };
 
   private void settings(Page root) {
     todayBackground();
@@ -656,6 +701,16 @@ final class ScenePainter {
         right(
             label.substring(divider + 1).trim(), 93, y + 2.87f, 1.55f, active ? FOCUS : MUTED, 16);
     }
+    if (section.storage != null) {
+      float top = 14 + section.labels.size() * 4.6f;
+      for (int i = 0; i < STORAGE.length; i++) {
+        float y = top + 3.95f * i;
+        boolean detail = i >= 1 && i <= 3;
+        if (!detail) rule(38.5f, y - 2.4f, 54.5f);
+        text(STORAGE[i], detail ? 40 : 38.5f, y, 1.63f, detail ? MUTED : PAPER, 34, !detail);
+        right(section.storage[i], 93, y, 1.68f, PAPER, 18);
+      }
+    }
     if (section.note != null) {
       float top = child ? 13 + Math.min(8, section.labels.size()) * 4.6f : 49;
       lines(section.note, 38.5f, top, 54.5f, 1.34f, MUTED, top > 46 ? 3 : 6, false);
@@ -684,7 +739,7 @@ final class ScenePainter {
     if (t == 1) closing = null;
     else {
       c = canvas;
-      panel(closing, 1 - t);
+      panel(closing, panelFrom * (1 - t));
       c = null;
       v.home.launcher.postInvalidateOnAnimation();
     }

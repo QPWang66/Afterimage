@@ -78,6 +78,13 @@ final class Sky {
     feature = null;
   }
 
+  void reconnected() {
+    if (feature == null) {
+      attempt = 0;
+      if (visible) active(true);
+    }
+  }
+
   void active(boolean on) {
     if (visible != on) {
       visible = on;

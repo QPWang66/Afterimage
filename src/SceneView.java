@@ -29,6 +29,7 @@ final class SceneView extends View {
     int index, first, source;
     List<Image> images;
     String title, note;
+    String[] storage;
     boolean more, quiet;
     Daylight daylight;
     final List<String> labels = new ArrayList<>();
@@ -58,13 +59,22 @@ final class SceneView extends View {
   final ScenePainter painter;
   private final Weather weather;
   private final Deque<Page> stack = new ArrayDeque<>();
-  private final Runnable sleep = this::gallery;
+  private final Runnable sleep = this::autoGallery;
+
+  private void autoGallery() {
+    if (!resumed || !focused) return;
+    if (home.getSystemService(android.media.AudioManager.class).isMusicActive()) {
+      resetTimer();
+      return;
+    }
+    gallery();
+  }
   private final Runnable preload = this::preload;
 
   private void preload() {
     if (!idle || wallpaper() == null) return;
     int next = rotation.reserve(gallery.ids, slide);
-    if (next >= 0) pictures.get(gallery.slides.get(next), false);
+    if (next >= 0 && next != slide) pictures.get(gallery.slides.get(next), false);
   }
 
   private final Runnable rotate = () -> advance(1, true);
@@ -242,6 +252,7 @@ final class SceneView extends View {
                   return;
                 }
                 Image previous = wallpaper();
+                boolean coldStart = gallery == null;
                 int choice = home.prefs.getInt("wallpapers", source);
                 if (choice != source && next.sample(choice) != null) {
                   source = choice;
@@ -256,6 +267,10 @@ final class SceneView extends View {
                 }
                 gallery = next;
                 filterSlides();
+                if (coldStart) {
+                  int restore = gallery.ids.indexOf(home.prefs.getString("resumeWallpaper", ""));
+                  if (restore >= 0) previous = gallery.slides.get(restore);
+                }
                 startRotation(previous);
                 if (index) refreshSource();
                 if (page.screen == Screen.SETTINGS) panels.refreshSection();
@@ -302,7 +317,7 @@ final class SceneView extends View {
   }
 
   private void refreshSource() {
-    if (resumed && gallery != null && !favoritesOnly())
+    if (resumed && gallery != null && !favoritesOnly() && !home.offline())
       DailyPhotos.refresh(
           home, home.prefs.getInt("wallpapers", source), System.currentTimeMillis(), false);
   }
@@ -320,8 +335,28 @@ final class SceneView extends View {
     postDelayed(clock, 60000 - now % 60000);
   }
 
+  private boolean retryFeeds;
+
+  void reconnected() {
+    if (home.isDestroyed()) return;
+    retryFeeds = true;
+    if (resumed) retryVisible();
+  }
+
+  private void retryVisible() {
+    retryFeeds = false;
+    weather.reconnected(city());
+    if (!favoritesOnly()) DailyPhotos.reconnected(home, home.prefs.getInt("wallpapers", source));
+    refreshSource();
+    dashboard.sports.reconnected();
+    dashboard.cinema.reconnected();
+    dashboard.sky.reconnected();
+    if (dashboard.visible || home.prefs.getBoolean("nightAuto", false)) refreshWeather();
+  }
+
   void resume() {
     resumed = true;
+    if (retryFeeds) retryVisible();
     tick();
     refresh();
   }
@@ -369,7 +404,10 @@ final class SceneView extends View {
 
   void refresh() {
     dashboard.sync(resumed && focused && !idle);
-    if (idle) dashboard.trim();
+    if (idle) {
+      dashboard.trim();
+      pictures.dropThumbnails();
+    }
     home.launcher.setVisibility(!idle && page.screen == Screen.HOME ? VISIBLE : INVISIBLE);
     resetTimer();
     redraw();
@@ -503,7 +541,7 @@ final class SceneView extends View {
     idle = false;
     home.launcher.cancelMove();
     home.launcher.focus.grid = false;
-    home.launcher.invalidate();
+    home.launcher.prepare();
     change(new Page(Screen.HOME));
   }
 

@@ -105,6 +105,7 @@ final class Maintenance {
           if (home.isDestroyed()) return;
           view.trim();
           view.load(false);
+          if ("Storage & backup".equals(view.page.title)) measure(view.page);
           home.notice(result);
         });
   }
@@ -146,24 +147,43 @@ final class Maintenance {
                   }));
     }
     view.push(p);
+    measure(p);
+  }
+
+  private void measure(Page p) {
     home.background.execute(
         () -> {
-          long bytes = 0;
-          File[] files = home.getFilesDir().listFiles();
-          if (files != null)
-            for (File file : files) if (file.getName().endsWith(".jpg")) bytes += file.length();
-          String note =
-              String.format(
-                  Locale.US,
-                  "Local images   %.1f MiB     Free space   %.1f GiB",
-                  bytes / 1048576.0,
-                  home.getFilesDir().getUsableSpace() / 1073741824.0);
+          String[] sizes = storage(home.getFilesDir(), home.getCacheDir());
           home.runOnUiThread(
               () -> {
-                p.note = note;
+                p.storage = sizes;
                 if (view.page == p) view.invalidate();
               });
         });
+  }
+
+  static String[] storage(File files, File cache) {
+    long art = 0, film = 0, space = 0, posters = 0;
+    File[] images = files.listFiles();
+    if (images != null)
+      for (File file : images) {
+        String name = file.getName();
+        if (!name.endsWith(".jpg") || !file.isFile()) continue;
+        if (name.startsWith("art-")) art += file.length();
+        else if (name.startsWith("iss")) space += file.length();
+        else film += file.length();
+      }
+    File[] previews = new File(cache, "cinema-art").listFiles();
+    if (previews != null)
+      for (File file : previews) if (file.isFile()) posters += file.length();
+    return new String[] {
+      mib(film + art + space), mib(film), mib(art), mib(space), mib(posters),
+      String.format(Locale.US, "%.1f GiB", files.getUsableSpace() / 1073741824.0)
+    };
+  }
+
+  private static String mib(long bytes) {
+    return String.format(Locale.US, "%.1f MiB", bytes / 1048576.0);
   }
 
   void check(Page about) {

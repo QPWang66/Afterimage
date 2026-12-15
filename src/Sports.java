@@ -173,6 +173,12 @@ final class Sports {
     v.invalidate();
   }
 
+  void reconnected() {
+    if (!"Offline".equals(status)) return;
+    poll.reset();
+    if (poll.delay(now()) == 0) load();
+  }
+
   void active(boolean visible) {
     if (!visible) cancelWindow();
     if (v.page != revealed || !visible) revealed = null;

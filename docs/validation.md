@@ -36,6 +36,14 @@ The first **7 h 16 min 9 s** yielded 89 samples. All showed the same process in 
 
 The hourly medians fluctuated without a steady climb. This interim observation cannot rule out a slower leak or short peaks between samples. The 24-hour run was still in progress at publication.
 
+## Gallery and memory update
+
+The overnight table above covers the earlier build. The updated APK passed 13 JVM test groups and 12 rendering tests. On the same TV, after Android killed a background launcher process during a forced recovery test, reopening Apps restored the selected VLC tile, scroll position and wallpaper. A short warm Apps navigation run recorded 3 janky frames out of 17, with a 90th percentile of 18 ms.
+
+The previous full-screen transition used a 12 MiB render target that no longer appeared in the graphics report. A Gallery spot check measured 52.7 MiB graphics and 95.8 MiB total PSS after the update, compared with 65.7 MiB and 103.9 MiB in an earlier check. Artwork and cache state varied. These snapshots cannot establish sustained savings.
+
+A separate 24-hour run started on December 15 at 10:34 EST with the updated APK. Its first two samples measured 94.0 and 93.3 MiB PSS. See the [system screensaver checks](fire-tv.md#system-screensaver) for playback behavior. Live Wi-Fi loss and recovery remain unverified.
+
 ## Remote walkthrough
 
 1. Start offline. Open Apps before the artwork loads. Hold Down, release, then reverse direction. Focus should stop on release, stay within the grid and avoid wrapping at edges.

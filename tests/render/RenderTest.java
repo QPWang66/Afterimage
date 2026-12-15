@@ -15,6 +15,59 @@ import org.robolectric.annotation.*;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class RenderTest {
   @Test
+  public void memoryAndContrast() throws Exception {
+    Bitmap sample = Bitmap.createBitmap(96, 54, Bitmap.Config.ARGB_8888);
+    sample.eraseColor(Color.BLACK);
+    float dark = ScenePainter.titleContrast(sample);
+    sample.eraseColor(Color.WHITE);
+    assert dark < ScenePainter.titleContrast(sample);
+    Home h = Robolectric.buildActivity(Home.class).get();
+    h.prefs = h.getSharedPreferences("memory", 0);
+    SceneView view = new SceneView(h);
+    try {
+      android.util.LruCache<String, Bitmap> full =
+          (android.util.LruCache<String, Bitmap>) field(view.pictures, "full").get(view.pictures);
+      Gallery.Image current = new Gallery.Image(new JSONObject("{filename:'new.jpg'}"));
+      full.put("new.jpg", sample);
+      full.put("old.jpg", Bitmap.createBitmap(128, 72, Bitmap.Config.ARGB_8888));
+      view.pictures.keepCurrent(current);
+      assert full.size() == 1 && full.get(current.file) == sample;
+      view.trim();
+      assert full.size() == 0;
+    } finally {
+      view.destroy();
+      h.background.shutdown();
+      h.lookups.shutdown();
+      h.photos.shutdown();
+    }
+  }
+
+  @Test
+  public void storageAndReconnect() throws Exception {
+    Home h = Robolectric.buildActivity(Home.class).get();
+    File previews = new File(h.getCacheDir(), "cinema-art");
+    previews.mkdirs();
+    for (String name : new String[] {"art-met-1.jpg", "iss000.jpg", "1-film.jpg", "movies.json"})
+      try (RandomAccessFile file = new RandomAccessFile(new File(h.getFilesDir(), name), "rw")) {
+        file.setLength(1048576);
+      }
+    try (RandomAccessFile file = new RandomAccessFile(new File(previews, "poster"), "rw")) {
+      file.setLength(524288);
+    }
+    String[] usage = Maintenance.storage(h.getFilesDir(), h.getCacheDir());
+    assert usage[0].equals("3.0 MiB") && usage[4].equals("0.5 MiB");
+    for (int i = 1; i <= 3; i++) assert usage[i].equals("1.0 MiB");
+    android.content.SharedPreferences cache = h.getSharedPreferences("forecast", 0);
+    cache.edit().putBoolean("Torontooffline", true).putLong("Torontoretry", 10)
+        .putLong("TorontoAirretry", 20).commit();
+    new Weather(h).reconnected("Toronto");
+    assert !cache.contains("Torontoretry") && cache.getLong("TorontoAirretry", 0) == 20;
+    h.background.shutdown();
+    h.lookups.shutdown();
+    h.photos.shutdown();
+  }
+
+  @Test
   public void systemGallery() throws Exception {
     android.content.Context context = RuntimeEnvironment.getApplication();
     context.getAssets().getClass().getMethod("addAssetPath", String.class)
@@ -314,6 +367,25 @@ public class RenderTest {
     LauncherView l = h.launcher;
     SceneView v = h.scene;
     assert l.focus.apps() == 8;
+    assert l.dock[0].wanted && !l.tiles[7].wanted;
+    l.navigate("ArrowDown", false);
+    assert l.tiles[7].wanted;
+    l.navigate("Escape", false);
+    assert !l.tiles[7].wanted;
+    l.focus.index = 6;
+    l.focus.dock = 3;
+    l.focus.grid = true;
+    android.content.SharedPreferences.Editor saved = h.prefs.edit();
+    l.remember(saved);
+    saved.commit();
+    LauncherView restored = new LauncherView(h);
+    assert restored.focus.grid : "Grid background must be ready before discovery";
+    restored.catalog(l.tiles, l.dock);
+    assert restored.focus.grid && restored.focus.index == 6 && restored.focus.dock == 3;
+    restored.destroy();
+    l.focus.dock = l.focus.index = 0;
+    l.focus.grid = false;
+    l.prepare();
     FocusMotion motion = new FocusMotion();
     RectF left = new RectF(0, 0, 10, 10), right = new RectF(100, 0, 110, 10);
     h.prefs.edit().putBoolean("reduceMotion", false).apply();

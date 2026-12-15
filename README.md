@@ -140,11 +140,11 @@ The APK includes twelve NASA photographs for offline use. Bring your own collect
 - [SceneView](src/SceneView.java) keeps page selection and Back history. [Pictures](src/Pictures.java) decodes to display size on a worker. It caches two full images and up to 6 MiB of thumbnails. The gallery preloads its next pick without recording a view.
 - [Frost](src/Frost.java) builds the blur and reading overlays from a 96 × 54 sample when the wallpaper changes. [GlassPanel](src/GlassPanel.java) adjusts its tint to the right side of the image. [Design notes](DESIGN.md) cover type, spacing and focus.
 - [Today](src/Dashboard.java) coordinates independent cinema, sports and weather updates. Credentials for the optional [sports service](server/README.md) stay on that service. A personal TMDB connection uses Android Keystore.
-- **System & privacy** includes reduced motion, clock format, local storage and an on-device settings backup. The backup excludes credentials, viewing history and photos. Research logging is off by default.
+- **System & privacy** includes reduced motion, clock format, and an on-device settings backup. Open **Storage & backup** to check Cinema, Art and NASA wallpaper sizes, Cinema previews and free space on the TV. The backup excludes credentials, viewing history and photos. Research logging is off by default.
 
 ### Overnight on Fire TV
 
-Across [7 hours and 16 minutes of sampling](docs/validation.md#overnight-sampling), all 89 observations showed the same foreground process. Median memory use was 120.3 MiB PSS. The highest sample was 146.2 MiB.
+On the earlier build, across [7 hours and 16 minutes of sampling](docs/validation.md#overnight-sampling), all 89 observations showed the same foreground process. Median memory use was 120.3 MiB PSS. The highest sample was 146.2 MiB.
 
 ### Test locally
 

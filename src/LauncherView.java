@@ -21,6 +21,14 @@ final class LauncherView extends View {
   private final FocusMotion motion = new FocusMotion();
   private final RectF ring = new RectF();
   private boolean pressed, paintedGrid;
+  private float fade = 1;
+
+  void remember(android.content.SharedPreferences.Editor state) {
+    if (tiles.length == 0) return;
+    state.putString("resumeDock", focus.dock < dock.length ? dock[focus.dock].id : "qp:all")
+        .putString("resumeTile", tiles[focus.index].id)
+        .putBoolean("resumeGrid", focus.grid);
+  }
   private long edgeAt;
   private int edgeX, edgeY;
 
@@ -62,12 +70,17 @@ final class LauncherView extends View {
   LauncherView(Home home) {
     super(home);
     this.home = home;
+    focus.grid = home.prefs.getBoolean("resumeGrid", false);
   }
 
   void catalog(Tile[] next, Tile[] pinned) {
     stopScroll();
     String current = tiles.length == 0 ? "" : tiles[focus.index].id;
     String selected = focus.dock < dock.length ? dock[focus.dock].id : "";
+    if (tiles.length == 0) {
+      selected = home.prefs.getString("resumeDock", "");
+      current = home.prefs.getString("resumeTile", "");
+    }
     for (Tile tile : tiles) tile.wanted = false;
     for (Tile tile : dock) tile.wanted = false;
     for (Tile tile : next)
@@ -77,12 +90,14 @@ final class LauncherView extends View {
     tiles = next;
     dock = pinned;
     focus.dockSize = dock.length;
+    if (selected.equals("qp:all")) focus.dock = dock.length;
     movingFrom = -1;
     for (int i = 0; i < tiles.length; i++) if (tiles[i].id.equals(current)) focus.index = i;
     for (int i = 0; i < dock.length; i++) if (dock[i].id.equals(selected)) focus.dock = i;
     focus.resize(tiles.length, focus.dock);
     motion.reset();
     prepare();
+    home.scene.invalidate();
   }
 
   private Bitmap decode(Tile tile) throws Exception {
@@ -100,7 +115,7 @@ final class LauncherView extends View {
   // Scrolling can reuse work already queued for overlapping rows.
   void prepare() {
     int start = focus.firstRow * LauncherFocus.COLUMNS;
-    int end = start + (LauncherFocus.ROWS + 1) * LauncherFocus.COLUMNS;
+    int end = focus.grid ? start + LauncherFocus.ROWS * LauncherFocus.COLUMNS : 0;
     for (int i = 0; i < tiles.length; i++) {
       Tile tile = tiles[i];
       tile.wanted = i >= start && i < end;
@@ -263,9 +278,22 @@ final class LauncherView extends View {
         postDelayed(scroll, 265);
       }
     }
-    if (focus.firstRow != oldRow) prepare();
+    if (wasGrid != focus.grid || focus.firstRow != oldRow) prepare();
     else invalidate();
     return true;
+  }
+
+  void fadeDock(Canvas canvas, float opacity) {
+    fade = opacity;
+    canvas.save();
+    onDraw(canvas);
+    canvas.restore();
+    fade = 1;
+  }
+
+  private void color(int argb) {
+    paint.setColor(argb);
+    if (fade < 1) paint.setAlpha(Math.round(Color.alpha(argb) * fade));
   }
 
   // Fade the individual tiles directly, without a full-resolution compositing buffer.
@@ -286,13 +314,13 @@ final class LauncherView extends View {
     if (focus.grid) {
       paint.setTypeface(ScenePainter.MEDIUM);
       paint.setTextSize(4.1f * unit);
-      paint.setColor(0xfffaf5ee);
+      color(0xfffaf5ee);
       canvas.drawText("Apps", 5.6f * unit, 7.85f * unit, paint);
       if (movingFrom >= 0) {
         float x = 7.7f * unit + paint.measureText("Apps");
         paint.setTypeface(Typeface.DEFAULT);
         paint.setTextSize(1.35f * unit);
-        paint.setColor(0xffc5bcb3);
+        color(0xffc5bcb3);
         canvas.drawText("Moving   ·   Select to save   ·   Back to cancel", x, 8.12f * unit, paint);
       }
       int start = focus.firstRow * LauncherFocus.COLUMNS;
@@ -318,11 +346,13 @@ final class LauncherView extends View {
     RectF cursor = motion.follow(this, ring, held != null && steps > 1 ? 55 : 108);
     paint.setStyle(Paint.Style.STROKE);
     paint.setStrokeWidth((movingFrom < 0 ? .19f : .32f) * unit);
-    paint.setColor(movingFrom < 0 ? ScenePainter.FOCUS : 0xffffc785);
+    color(movingFrom < 0 ? ScenePainter.FOCUS : 0xffffc785);
+    canvas.save();
     canvas.translate(edgeX * edgeOffset, edgeY * edgeOffset);
     canvas.drawRoundRect(cursor, 1.12f * unit, 1.12f * unit, paint);
     paint.setStyle(Paint.Style.FILL);
-    home.scene.painter.exitPanel(canvas);
+    canvas.restore();
+    if (fade == 1) home.scene.painter.exitPanel(canvas);
   }
 
   private void drawTile(Canvas canvas, Tile tile, boolean selected) {
@@ -347,10 +377,10 @@ final class LauncherView extends View {
       ring.set(box);
       box.inset(-lift * unit, -lift * .5625f * unit);
     }
-    paint.setColor(tile == null ? 0xff28282c : tile.color);
+    color(tile == null ? 0xff28282c : tile.color);
     if (tile == null || tile.icon == null || tile.asset.isEmpty())
       canvas.drawRoundRect(box, .85f * unit, .85f * unit, paint);
-    paint.setColor(Color.WHITE);
+    color(Color.WHITE);
     if (tile == null) {
       for (int i = -1; i <= 1; i++)
         for (int j = -1; j <= 1; j++)
@@ -365,7 +395,7 @@ final class LauncherView extends View {
       paint.setShader(null);
     } else {
       if (focus.grid) {
-        paint.setColor(0xffcec4ba);
+        color(0xffcec4ba);
         paint.setTypeface(ScenePainter.MEDIUM);
         paint.setTextSize(2.25f * unit);
         String initial = name.isEmpty() ? "" : name.substring(0, name.offsetByCodePoints(0, 1));
@@ -375,15 +405,15 @@ final class LauncherView extends View {
     if (selected) {
       paint.setStyle(Paint.Style.STROKE);
       paint.setStrokeWidth(.09f * unit);
-      paint.setColor(0x6afff7ea);
+      color(0x6afff7ea);
       canvas.drawRoundRect(box, .85f * unit, .85f * unit, paint);
       paint.setStyle(Paint.Style.FILL);
     } else {
-      paint.setColor(0x20000000);
+      color(0x20000000);
       canvas.drawRoundRect(box, .85f * unit, .85f * unit, paint);
     }
     if (focus.grid) {
-      paint.setColor(selected ? 0xfffaf5ee : 0xffe4e0db);
+      color(selected ? 0xfffaf5ee : 0xffe4e0db);
       label(canvas, name, y + 6.35f * unit, 1.47f, selected);
     } else if (selected) {
       label(canvas, name, 53 * unit, 1.35f, false);

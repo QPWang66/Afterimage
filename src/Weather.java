@@ -17,6 +17,12 @@ final class Weather {
     cache = home.getSharedPreferences("forecast", 0);
   }
 
+  void reconnected(String city) {
+    for (String key : new String[] {city, city + "Air"})
+      if (cache.getBoolean(key + "offline", false))
+        cache.edit().remove(key + "retry").remove(key + "offline").apply();
+  }
+
   synchronized void refresh(String city) {
     if (!("Toronto".equals(city) || "Whitby".equals(city)) || !pending.add(city)) return;
     long now = System.currentTimeMillis();
@@ -102,13 +108,15 @@ final class Weather {
             .edit()
             .putLong(key + "Time", now)
             .putString(key, data.toString())
+            .remove(key + "offline")
             .remove(key + "retry")
             .apply();
         return data;
       } catch (Exception failure) {
         long delay =
             failure instanceof DashboardNet.Failure ? ((DashboardNet.Failure) failure).retry : 120;
-        cache.edit().putLong(key + "retry", now + delay * 1000).apply();
+        cache.edit().putLong(key + "retry", now + delay * 1000)
+            .putBoolean(key + "offline", !(failure instanceof DashboardNet.Failure)).apply();
       }
     }
     return previous;

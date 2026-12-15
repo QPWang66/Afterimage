@@ -22,7 +22,9 @@ final class FocusMotion {
   RectF follow(View view, RectF bounds, int millis) {
     long now = SystemClock.uptimeMillis();
     if (!target.equals(bounds)) {
-      duration = target.isEmpty() || !enabled(view) ? 0 : millis;
+      boolean reversing = (bounds.centerX() - target.centerX()) * (target.centerX() - current.centerX())
+          + (bounds.centerY() - target.centerY()) * (target.centerY() - current.centerY()) < 0;
+      duration = target.isEmpty() || !enabled(view) ? 0 : reversing ? millis * 2 / 3 : millis;
       from.set(current);
       target.set(bounds);
       start = now;

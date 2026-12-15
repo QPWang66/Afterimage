@@ -34,7 +34,7 @@ During an APK update, Fire OS may briefly restore the previous app. Updating the
 
 ## System screensaver
 
-Afterimage Gallery is an optional Android dream. Firmware support on Fire TV still needs device verification. It reads the local collection, selection, hidden images, favorites filter, interval, reduced motion and night preferences. It does not launch Home or monitor other apps. When the chosen source is empty, bundled NASA photos are available offline. If the favorites filter has no playable images, the dream exits.
+Afterimage Gallery is an optional Android dream. The AFTDEC012E accepted it on Fire OS 8. Support varies by firmware. It reads the local collection, selection, hidden images, favorites filter, interval, reduced motion and night preferences. It does not launch Home or monitor other apps. When the chosen source is empty, bundled NASA photos are available offline. If the favorites filter has no playable images, the dream exits.
 
 On TVs with a screensaver picker, choose **Afterimage Gallery**. Otherwise, with ADB connected to the intended TV, check that the service is installed and record the original component before changing it.
 
@@ -50,6 +50,8 @@ If the list includes `ca.qp.afterimage/.GalleryDream` and the screensaver is alr
 adb -s "$ANDROID_SERIAL" shell settings put secure screensaver_components ca.qp.afterimage/.GalleryDream
 adb -s "$ANDROID_SERIAL" shell settings get secure screensaver_components
 ```
+
+On the test TV, Gallery appeared over an idle VLC folder. A direction key returned to that folder. Active video continued past the temporary 15-second timeout. After pausing, Gallery appeared and VLC closed its player, so dismissal returned to the folder. MUBI kept the screen awake on its welcome page. The previous app controls whether it preserves a paused player.
 
 Pause a video in an app that allows the system screensaver, wait for the system idle timeout, then press a direction key. Confirm the app is visible again. Check uninterrupted playback separately. Apps that keep the display awake or draw their own idle screen can prevent the system dream. Fire OS may reject or reset the selection. The desktop Gallery timer only applies inside QP-OS.
 

@@ -66,12 +66,12 @@ final class Pictures {
                   if (bmp != null) bmp.recycle();
                   return;
                 }
+                pending.remove(key);
                 if (bmp == null) {
                   if (!thumb && image == view.current())
                     view.home.notice("Image unavailable on this TV");
                   return;
                 }
-                pending.remove(key);
                 if (preview != null) samples.put(bmp, preview);
                 cache.put(file, bmp);
                 view.postInvalidateOnAnimation();
@@ -135,6 +135,16 @@ final class Pictures {
     return scaled;
   }
 
+  // The renderer owns the outgoing frame until the dissolve ends. Leave the second slot
+  // empty until the next preload, rather than retaining the last full-size image all minute.
+  void keepCurrent(Gallery.Image image) {
+    if (full.get(image.file) != null) full.trimToSize(1);
+  }
+
+  void dropThumbnails() {
+    small.evictAll();
+  }
+
   void cancel() {
     generation++;
     pending.clear();
@@ -142,7 +152,7 @@ final class Pictures {
 
   void trim() {
     cancel();
-    small.evictAll();
+    dropThumbnails();
     full.evictAll();
     samples.clear();
   }

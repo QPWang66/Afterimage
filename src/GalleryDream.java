@@ -26,6 +26,10 @@ public final class GalleryDream extends DreamService {
   @Override
   public void onDreamingStarted() {
     super.onDreamingStarted();
+    if (getSystemService(android.media.AudioManager.class).isMusicActive()) {
+      finish();
+      return;
+    }
     slides.start(this::finish);
   }
 

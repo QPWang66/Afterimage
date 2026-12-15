@@ -32,7 +32,7 @@ final class GalleryFrame {
     int width = view.getWidth(), height = view.getHeight();
     long elapsed = SystemClock.uptimeMillis() - start;
     if (elapsed >= 900) outgoing = null;
-    if (current == null || fit || outgoing != null) canvas.drawColor(MATTE);
+    if (current == null || (outgoing == null ? fit : outgoingFit)) canvas.drawColor(MATTE);
     if (current == null) return;
     int alpha = 255;
     if (outgoing != null) {

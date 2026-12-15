@@ -57,7 +57,7 @@ final class GlassPanel {
     c.save();
     c.scale(u, u);
     paint.setStyle(Paint.Style.STROKE);
-    paint.setColor(0x19000000);
+    paint.setColor(Color.argb(Math.round(25 * t), 0, 0, 0));
     paint.setStrokeWidth(.68f);
     for (int i = 0; i < 3; i++) {
       float spread = i * .56f;
@@ -103,9 +103,12 @@ final class GlassPanel {
     paint.setShader(null);
     paint.setStyle(Paint.Style.STROKE);
     paint.setStrokeWidth(.065f);
-    paint.setColor(0x63ffffff);
+    paint.setColor(Color.argb(Math.round(99 * t), 255, 255, 255));
     c.drawRoundRect(
         focus.left, focus.top - stretch, focus.right, focus.bottom + stretch, 3, 3, paint);
+    paint.setStrokeWidth(.085f);
+    paint.setColor(Color.argb(Math.round(87 * t), 255, 252, 240));
+    c.drawLine(focus.left + 2.4f, focus.top - stretch, focus.centerX(), focus.top - stretch, paint);
     c.restore();
     scene.text(page.title, 62.4f, 7.97f, quick ? 2.65f : 2.25f, PAPER, 31, true);
     y = top;
@@ -118,7 +121,7 @@ final class GlassPanel {
         c.save();
         c.scale(u, u);
         c.translate(63.35f, cy);
-        icon(c, i);
+        icon(c, i, t);
         c.restore();
       }
       scene.text(
@@ -145,8 +148,9 @@ final class GlassPanel {
     c.restore();
   }
 
-  private void icon(Canvas c, int i) {
+  private void icon(Canvas c, int i, float t) {
     paint.setColor(PAPER);
+    paint.setAlpha(Math.round(255 * t));
     paint.setStrokeWidth(.14f);
     switch (i) {
       case 0:

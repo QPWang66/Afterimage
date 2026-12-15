@@ -77,6 +77,11 @@ final class Cinema {
     v.invalidate();
   }
 
+  void reconnected() {
+    if (visible && !awaitingSnapshot && snapshot != null && snapshot.state.contains("Offline"))
+      load();
+  }
+
   void active(boolean show) {
     int id = show && v.page.screen == Screen.CINEMA ? v.page.source : 0;
     if (show == visible && detail == id) return;

@@ -34,6 +34,13 @@ final class DailyPhotos {
     return today.isBefore(previous) || !today.isBefore(previous.plusDays(days));
   }
 
+  static void reconnected(Home home, int source) {
+    String key = source == Gallery.CINEMA ? "cinema" : source == Gallery.ART ? "day" : "nasa";
+    SharedPreferences prefs = home.getSharedPreferences("daily", 0);
+    if (prefs.getBoolean(key + ".offline", false))
+      prefs.edit().remove(key + ".attemptDay").remove(key + ".offline").apply();
+  }
+
   static void refresh(Home home, int source, long now, boolean manual) {
     boolean cinema = source == Gallery.CINEMA;
     String key = cinema ? "cinema" : source == Gallery.ART ? "day" : "nasa";
@@ -58,7 +65,7 @@ final class DailyPhotos {
         today.equals(prefs.getString(key + ".partialDay", ""))
             ? prefs.getInt(key + ".partial", 0)
             : 0;
-    prefs.edit().putLong(key + ".attempt", now).putString(key + ".attemptDay", today).apply();
+    prefs.edit().remove(key + ".offline").putLong(key + ".attempt", now).putString(key + ".attemptDay", today).apply();
     home.fetching.add(key);
     if (manual) home.notice("Checking " + Gallery.SOURCES[source]);
     home.photos.execute(
@@ -87,6 +94,8 @@ final class DailyPhotos {
             if (added + completed >= target)
               prefs.edit().putString(key, today).remove(key + ".partial").apply();
           } catch (Exception e) {
+            if (e instanceof java.net.UnknownHostException || e instanceof java.net.SocketException)
+              prefs.edit().putBoolean(key + ".offline", true).apply();
             android.util.Log.w(
                 "Afterimage", "Keeping cached " + key + " photos: " + e.getClass().getSimpleName());
           } finally {

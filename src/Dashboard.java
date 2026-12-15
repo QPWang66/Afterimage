@@ -385,13 +385,17 @@ final class Dashboard {
     }
     p.todayBackground();
     p.todayMark();
-    float x = 50 - (3.6f + (f.cinema ? 5.1f : 0) + (f.sports ? 4.7f : 0));
+    float width = p.tabWidth(tabs[0], 1.65f);
+    for (int i = 1; i < tabs.length; i++)
+      if (f.enabled(i)) width += 4.3f + p.tabWidth(tabs[i], 1.65f);
+    float x = (100 - width) / 2;
     for (int i = 0; i < tabs.length; i++) {
       if (!f.enabled(i)) continue;
       x = p.tab(tabs[i], x, 4.72f, 1.65f, i == f.tab, f.mode == Mode.TABS && f.tab == i);
     }
     ZonedDateTime now = ZonedDateTime.now(Sky.EAST);
     p.right(v.time(now.toLocalTime()), 94.4f, 4.85f, 2.05f, PAPER, 12);
+    if (f.tab != 0) p.rule(5.6f, 7.6f, 88.8f);
     if (f.tab == 1) cinema.drawTab(p, f.mode == Mode.CONTENT);
     else if (f.tab == 2) sports.drawTab(p, f.mode == Mode.CONTENT);
     else {
